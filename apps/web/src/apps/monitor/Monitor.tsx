@@ -100,7 +100,7 @@ export default function Monitor() {
           ))}
         </Section>
         <Section title="Temperatures">
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="grid grid-cols-2 gap-3 text-center">
             <Temp label="CPU package" v={o?.temps.cpu} />
             <Temp label="Hottest core" v={o?.temps.cpuCoresMax} />
             {o?.temps.nvme.map((t, i) => <Temp key={i} label={`NVMe ${i + 1}`} v={t} />)}

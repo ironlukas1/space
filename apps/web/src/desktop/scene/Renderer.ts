@@ -1,5 +1,5 @@
-import { coveredByWindow, effectiveOpacity, glassEntries, setGlassActive } from "../../glass/registry";
-import { GLASS_FRAG, MAX_GLASS, QUAD_VERT, SCENE_FRAG } from "./shaders";
+import { clipElement, coveredByWindow, effectiveOpacity, glassEntries, setGlassActive } from "../../glass/registry";
+import { GLASS_FRAG, IMAGE_FRAG, MAX_GLASS, QUAD_VERT, SCENE_FRAG } from "./shaders";
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
 
@@ -26,6 +26,10 @@ export class SceneRenderer {
   private gl: WebGL2RenderingContext;
   private scene: ReturnType<typeof compile>;
   private glass: ReturnType<typeof compile>;
+  private imageProg: ReturnType<typeof compile>;
+  private image: { tex: WebGLTexture; w: number; h: number; url: string } | null = null;
+  private imageUrl: string | null = null;
+  onImageError?: (url: string) => void;
   private fbo: WebGLFramebuffer;
   private tex: WebGLTexture;
   private texSize = { w: 0, h: 0 };
@@ -47,6 +51,7 @@ export class SceneRenderer {
     tint: new Float32Array(MAX_GLASS * 4),
     fx: new Float32Array(MAX_GLASS * 4),
     fx2: new Float32Array(MAX_GLASS * 4),
+    clip: new Float32Array(MAX_GLASS * 4),
   };
   private onMove = (e: PointerEvent) => {
     this.mouse.tx = e.clientX / innerWidth - 0.5;
@@ -61,7 +66,8 @@ export class SceneRenderer {
     if (!gl) throw new Error("WebGL2 unavailable");
     this.gl = gl;
     this.scene = compile(gl, QUAD_VERT, SCENE_FRAG, ["uRes", "uTime", "uMouse", "uScene"]);
-    this.glass = compile(gl, QUAD_VERT, GLASS_FRAG, ["uScene", "uCss", "uDpr", "uCount", "uRect", "uShape", "uTint", "uFx", "uFx2"]);
+    this.imageProg = compile(gl, QUAD_VERT, IMAGE_FRAG, ["uImg", "uRes", "uImgSize", "uMouse"]);
+    this.glass = compile(gl, QUAD_VERT, GLASS_FRAG, ["uScene", "uCss", "uDpr", "uCount", "uRect", "uShape", "uTint", "uFx", "uFx2", "uClip"]);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -78,6 +84,42 @@ export class SceneRenderer {
       this.sceneId = id;
       this.lastScene = 0;
     }
+  }
+
+  setImage(url: string | null) {
+    this.imageUrl = url;
+    if (!url) {
+      this.lastScene = 0;
+      return;
+    }
+    if (this.image?.url === url) return;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    img
+      .decode()
+      .then(() => {
+        if (this.imageUrl !== url) return;
+        const gl = this.gl;
+        const tex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (this.image) gl.deleteTexture(this.image.tex);
+        this.image = { tex, w: img.naturalWidth, h: img.naturalHeight, url };
+        this.lastScene = 0;
+      })
+      .catch(() => {
+        if (this.imageUrl === url) {
+          this.imageUrl = null;
+          this.lastScene = 0;
+        }
+        this.onImageError?.(url);
+      });
   }
 
   setPaused(paused: boolean) {
@@ -157,7 +199,10 @@ export class SceneRenderer {
       a.tint.set(o.tint ?? [0.08, 0.1, 0.16, 0.12], i);
       a.fx.set([opacity, o.specular ?? 1, o.shadow ?? 0.5, o.chroma ?? 0.12], i);
       a.fx2.set([o.magnify ?? 0.02, 0, 0, 0], i);
-      sig += `${r.left.toFixed(1)},${r.top.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${opacity.toFixed(2)};`;
+      if (entry.clipEl === undefined) entry.clipEl = clipElement(entry.el);
+      const c = entry.clipEl?.getBoundingClientRect();
+      a.clip.set(c ? [c.left, c.top, c.width, c.height] : [-1e4, -1e4, 2e4, 2e4], i);
+      sig += `${r.left.toFixed(1)},${r.top.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${opacity.toFixed(2)},${c ? c.top.toFixed(0) : ""};`;
       count++;
     }
     return { count, sig };
@@ -192,11 +237,21 @@ export class SceneRenderer {
       this.mouse.y += (this.mouse.ty - this.mouse.y) * 0.08;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
       gl.viewport(0, 0, this.texSize.w, this.texSize.h);
-      gl.useProgram(this.scene.prog);
-      gl.uniform2f(this.scene.u.uRes, this.texSize.w, this.texSize.h);
-      gl.uniform1f(this.scene.u.uTime, this.time);
-      gl.uniform2f(this.scene.u.uMouse, this.mouse.x, this.mouse.y);
-      gl.uniform1i(this.scene.u.uScene, this.sceneId);
+      if (this.imageUrl && this.image?.url === this.imageUrl) {
+        gl.useProgram(this.imageProg.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.image.tex);
+        gl.uniform1i(this.imageProg.u.uImg, 0);
+        gl.uniform2f(this.imageProg.u.uRes, this.texSize.w, this.texSize.h);
+        gl.uniform2f(this.imageProg.u.uImgSize, this.image.w, this.image.h);
+        gl.uniform2f(this.imageProg.u.uMouse, this.mouse.x, this.mouse.y);
+      } else {
+        gl.useProgram(this.scene.prog);
+        gl.uniform2f(this.scene.u.uRes, this.texSize.w, this.texSize.h);
+        gl.uniform1f(this.scene.u.uTime, this.time);
+        gl.uniform2f(this.scene.u.uMouse, this.mouse.x, this.mouse.y);
+        gl.uniform1i(this.scene.u.uScene, this.imageUrl ? 0 : this.sceneId);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -217,6 +272,7 @@ export class SceneRenderer {
     gl.uniform4fv(u.uTint, this.arrays.tint);
     gl.uniform4fv(u.uFx, this.arrays.fx);
     gl.uniform4fv(u.uFx2, this.arrays.fx2);
+    gl.uniform4fv(u.uClip, this.arrays.clip);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { allApps, launch, openAppInfo, useApps, type AppDesc } from "../apps/registry";
+import { launch, openAppInfo, useAllApps, type AppDesc } from "../apps/registry";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { LaunchpadIcon } from "../icons/BuiltinIcons";
 import { usePrefs } from "../lib/prefs";
@@ -13,10 +13,9 @@ const MAX = 78;
 
 export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
   const mouseX = useMotionValue(Infinity);
-  const apps = useApps((s) => s.apps);
   const pins = usePrefs((p) => p.dock);
   const wins = useWm((s) => s.wins);
-  const descs = allApps(apps);
+  const descs = useAllApps();
   const byKey = new Map(descs.map((d) => [d.key, d]));
   const pinned = pins.map((k) => byKey.get(k)).filter(Boolean) as AppDesc[];
   const runningKeys = [...new Set(wins.map((w) => w.key))];

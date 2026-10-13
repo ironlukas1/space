@@ -1,6 +1,6 @@
-import { Bell, Info, Monitor, Palette, User } from "lucide-react";
+import { Bell, Image, Info, Monitor, Palette, User } from "lucide-react";
 import { useEffect, useState } from "react";
-import { scenePreview, WALLPAPERS } from "../../desktop/Wallpaper";
+import { WallpaperPage } from "./WallpaperPage";
 import { WIDGETS } from "../../desktop/Widgets";
 import { api } from "../../lib/api";
 import { duration } from "../../lib/format";
@@ -10,16 +10,20 @@ import { usePrefs } from "../../lib/prefs";
 import { Button, Row, Section, Segmented, Sidebar, Toggle } from "../ui";
 import type { BuiltinProps } from "../registry";
 
-type Page = "appearance" | "desktop" | "account" | "notifications" | "about";
+type Page = "wallpaper" | "appearance" | "desktop" | "account" | "notifications" | "about";
 
 export default function Settings({ props }: BuiltinProps) {
-  const [page, setPage] = useState<Page>((props?.page as Page) ?? "appearance");
+  const [page, setPage] = useState<Page>((props?.page as Page) ?? "wallpaper");
+  useEffect(() => {
+    if (props?.page) setPage(props.page as Page);
+  }, [props?.page]);
   return (
     <div className="absolute inset-0 flex">
       <Sidebar
         value={page}
         onChange={setPage}
         items={[
+          { value: "wallpaper", label: "Wallpaper", icon: <Image size={15} /> },
           { value: "appearance", label: "Appearance", icon: <Palette size={15} /> },
           { value: "desktop", label: "Desktop & Dock", icon: <Monitor size={15} /> },
           { value: "account", label: "Account", icon: <User size={15} /> },
@@ -28,6 +32,7 @@ export default function Settings({ props }: BuiltinProps) {
         ]}
       />
       <div className="scroll-thin min-w-0 flex-1 overflow-y-auto p-6">
+        {page === "wallpaper" && <WallpaperPage />}
         {page === "appearance" && <Appearance />}
         {page === "desktop" && <DesktopPage />}
         {page === "account" && <Account />}
@@ -42,19 +47,6 @@ function Appearance() {
   const prefs = usePrefs();
   return (
     <>
-      <Section title="Wallpaper">
-        <div className="grid grid-cols-4 gap-3">
-          {WALLPAPERS.map((w) => (
-            <button key={w.id} onClick={() => prefs.set({ wallpaper: w.id })} className="group flex flex-col items-center gap-1.5">
-              <div
-                className={`aspect-video w-full rounded-lg bg-cover bg-center ring-2 transition ${prefs.wallpaper === w.id ? "ring-accent" : "ring-transparent group-hover:ring-white/30"}`}
-                style={{ backgroundImage: `url(${scenePreview(w.scene) ?? ""}), ${w.fallback}` }}
-              />
-              <span className="text-[12px] text-ink-dim">{w.name}</span>
-            </button>
-          ))}
-        </div>
-      </Section>
       <Section title="Glass">
         <Row label="Glass style" hint="Liquid renders real refraction of the wallpaper (Chrome, Edge and Firefox). Frosted is a plain blur.">
           <Segmented

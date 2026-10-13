@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { lazy, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, useMemo, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { usePrefs, type Shortcut } from "../lib/prefs";
 import { api, type AppView } from "../lib/api";
 import manifest from "../icons/manifest.json";
 import { FilesIcon, MachinesIcon, MonitorIcon, SettingsIcon, TerminalIcon } from "../icons/BuiltinIcons";
@@ -18,6 +19,7 @@ export type AppDesc = {
   app?: AppView;
   size?: { w: number; h: number };
   hidden?: boolean;
+  shortcut?: Shortcut;
   Component?: LazyExoticComponent<ComponentType<BuiltinProps>>;
 };
 
@@ -127,8 +129,44 @@ export const APP_INFO: AppDesc = {
   Component: AppInfoLazy,
 };
 
-export function allApps(apps: AppView[]): AppDesc[] {
-  return [...BUILTINS, ...apps.map(catalogDesc)];
+export function ShortcutIcon({ url, name }: { url: string; name: string }) {
+  return (
+    <div className="flex h-full w-full items-center justify-center rounded-[24%] bg-white/[0.12] p-[20%] shadow-[inset_0_1px_0_rgb(255_255_255/.2),inset_0_0_0_1px_rgb(255_255_255/.08)]">
+      <img
+        src={`/api/favicon?url=${encodeURIComponent(url)}`}
+        alt=""
+        draggable={false}
+        className="h-full w-full object-contain"
+        onError={(e) => {
+          const el = e.currentTarget;
+          el.replaceWith(Object.assign(document.createElement("span"), { textContent: name[0]?.toUpperCase() ?? "?", className: "text-[1.6em] font-semibold text-white" }));
+        }}
+      />
+    </div>
+  );
+}
+
+export function shortcutDesc(s: Shortcut): AppDesc {
+  return {
+    key: `link:${s.id}`,
+    name: s.name,
+    category: "Shortcuts",
+    description: s.url,
+    icon: <ShortcutIcon url={s.url} name={s.name} />,
+    kind: s.openIn === "window" ? "iframe" : "tab",
+    href: s.url,
+    shortcut: s,
+  };
+}
+
+export function allApps(apps: AppView[], shortcuts: Shortcut[] = usePrefs.getState().shortcuts ?? []): AppDesc[] {
+  return [...BUILTINS, ...shortcuts.map(shortcutDesc), ...apps.map(catalogDesc)];
+}
+
+export function useAllApps(): AppDesc[] {
+  const apps = useApps((s) => s.apps);
+  const shortcuts = usePrefs((p) => p.shortcuts);
+  return useMemo(() => allApps(apps, shortcuts ?? []), [apps, shortcuts]);
 }
 
 export function findDesc(key: string, apps: AppView[]): AppDesc | undefined {

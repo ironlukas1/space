@@ -505,17 +505,7 @@ export default function Files({ props }: BuiltinProps) {
                     className={`flex flex-col items-center gap-1.5 rounded-xl p-2 ${isSel ? "bg-accent/25" : "hover:bg-white/[0.05]"} ${dragOver === `dir:${e.name}` ? "ring-2 ring-accent" : ""} ${isCut(e.name) ? "opacity-50" : ""}`}
                   >
                     <div className="flex h-[64px] w-full items-center justify-center">
-                      {kind === "image" && e.size < 30_000_000 ? (
-                        <img
-                          src={rawUrl(loc.root, joinPath(loc.path, e.name))}
-                          loading="lazy"
-                          alt=""
-                          className="h-[64px] w-[88px] rounded-md object-contain drop-shadow-md"
-                          draggable={false}
-                        />
-                      ) : (
-                        <KindIcon kind={kind} size={kind === "dir" ? 60 : 52} />
-                      )}
+                      <Thumb root={loc.root} path={joinPath(loc.path, e.name)} entry={e} kind={kind} />
                     </div>
                     {renaming === e.name ? (
                       <RenameInput initial={e.name} onDone={(v) => commitRename(e.name, v)} />
@@ -607,6 +597,29 @@ export default function Files({ props }: BuiltinProps) {
           )}
         </AnimatePresence>
       </div>
+    </div>
+  );
+}
+
+function Thumb({ root, path, entry, kind }: { root: string; path: string; entry: Entry; kind: ReturnType<typeof kindOf> }) {
+  const [failed, setFailed] = useState(false);
+  const svg = entry.name.toLowerCase().endsWith(".svg");
+  const thumbable = !failed && (kind === "video" || kind === "pdf" || (kind === "image" && (svg || entry.size < 200_000_000)));
+  if (!thumbable) return <KindIcon kind={kind} size={kind === "dir" ? 60 : 52} />;
+  const src = svg ? rawUrl(root, path) : `/api/files/thumb?${new URLSearchParams({ root, path, v: String(Math.round(entry.mtime)) })}`;
+  return (
+    <div className="relative">
+      <img
+        src={src}
+        loading="lazy"
+        alt=""
+        onError={() => setFailed(true)}
+        className={`h-[64px] w-[88px] object-contain drop-shadow-md rounded-sm`}
+        draggable={false}
+      />
+      {kind === "video" && (
+        <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[9px] font-semibold tracking-wide text-white">VIDEO</span>
+      )}
     </div>
   );
 }

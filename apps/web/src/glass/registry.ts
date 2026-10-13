@@ -11,7 +11,7 @@ export type GlassOptions = {
   overWindows?: boolean;
 };
 
-export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number };
+export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number; clipEl?: HTMLElement | null };
 
 const entries = new Set<GlassEntry>();
 let order = 0;
@@ -63,6 +63,16 @@ export function effectiveOpacity(el: HTMLElement): number {
 
 function intersects(a: DOMRect, b: DOMRect) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function clipElement(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const s = getComputedStyle(node);
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowY + s.overflowX)) return node;
+    node = node.parentElement;
+  }
+  return null;
 }
 
 export function coveredByWindow(rect: DOMRect): boolean {

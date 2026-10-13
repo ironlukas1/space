@@ -13,7 +13,7 @@ FROM docker:29-cli AS dockercli
 FROM oven/bun:1.3
 ARG SPACE_VERSION=dev
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends zip ca-certificates util-linux \
+  && apt-get install -y --no-install-recommends zip ca-certificates util-linux ffmpeg poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
@@ -25,5 +25,5 @@ COPY catalog catalog
 WORKDIR /app/apps/server
 ENV SPACE_VERSION=$SPACE_VERSION NODE_ENV=production PORT=3000 SPACE_DATA=/data SPACE_WEB_DIST=/app/apps/web/dist SPACE_CATALOG=/app/catalog/apps.yaml
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s CMD bun -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s CMD bun -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["bun", "src/index.ts"]

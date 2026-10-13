@@ -31,6 +31,21 @@ export function appMenu(desc: AppDesc): Parameters<ReturnType<typeof useMenu.get
             : { label: "Stop", onClick: () => act("stop"), danger: true },
         ]
       : []),
+    ...(desc.shortcut
+      ? [
+          "sep" as const,
+          { label: "Edit shortcut", onClick: () => window.dispatchEvent(new CustomEvent("space:edit-shortcut", { detail: desc.shortcut })) },
+          {
+            label: "Remove shortcut",
+            danger: true,
+            onClick: () =>
+              setPrefs({
+                shortcuts: usePrefs.getState().shortcuts.filter((s) => s.id !== desc.shortcut!.id),
+                dock: pins.filter((k) => k !== desc.key),
+              }),
+          },
+        ]
+      : []),
     "sep" as const,
     pins.includes(desc.key)
       ? { label: "Remove from Dock", onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }

@@ -2,7 +2,7 @@ import { Command } from "cmdk";
 import { motion } from "motion/react";
 import { Play, RotateCw, Search, Square, Info } from "lucide-react";
 import { useEffect, useMemo } from "react";
-import { allApps, launch, openAppInfo, useApps } from "../apps/registry";
+import { launch, openAppInfo, useAllApps, useApps } from "../apps/registry";
 import { api } from "../lib/api";
 import { useNotify } from "../lib/notify";
 
@@ -12,7 +12,8 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
   const apps = useApps((s) => s.apps);
   const refresh = useApps((s) => s.refresh);
   const toast = useNotify((s) => s.toast);
-  const list = useMemo(() => allApps(apps).filter((d) => !d.hidden), [apps]);
+  const all = useAllApps();
+  const list = useMemo(() => all.filter((d) => !d.hidden), [all]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

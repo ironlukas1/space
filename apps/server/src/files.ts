@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { config, type Root } from "./config";
+import { thumbKind, thumbnail } from "./thumbs";
 
 const TRASH = ".space-trash";
 const UPLOADS = ".space-uploads";
@@ -163,12 +164,10 @@ files.get("/raw", async (c) => {
     "accept-ranges": "bytes",
     "cache-control": "private, max-age=60",
     "content-disposition": `${c.req.query("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name)}`,
-    "content-security-policy":
-      mimeOf(name) === "application/pdf"
-        ? "default-src 'none'; object-src 'self'; plugin-types application/pdf"
-        : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'",
     "x-content-type-options": "nosniff",
   };
+  if (mimeOf(name) !== "application/pdf")
+    headers["content-security-policy"] = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
   const range = c.req.header("range")?.match(/^bytes=(\d*)-(\d*)$/);
   const file = Bun.file(abs);
   if (range && st.size > 0) {
@@ -183,6 +182,15 @@ files.get("/raw", async (c) => {
     });
   }
   return new Response(file, { headers: { ...headers, "content-length": String(st.size) } });
+});
+
+files.get("/thumb", async (c) => {
+  const { abs } = resolveIn(c.req.query("root")!, c.req.query("path") ?? "");
+  if (!thumbKind(abs)) throw new FsError(400, "no thumbnail for this type");
+  const size = Math.min(640, Math.max(64, Number(c.req.query("size") ?? 320)));
+  const out = await thumbnail(abs, size);
+  if (!out) throw new FsError(404, "thumbnail failed");
+  return new Response(Bun.file(out), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=604800" } });
 });
 
 files.get("/zip", (c) => {

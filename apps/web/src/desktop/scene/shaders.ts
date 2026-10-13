@@ -269,6 +269,23 @@ void main() {
   outColor = vec4(col, 1.);
 }`;
 
+export const IMAGE_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uImg;
+uniform vec2 uRes;
+uniform vec2 uImgSize;
+uniform vec2 uMouse;
+out vec4 outColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float sr = uRes.x / uRes.y;
+  float ir = uImgSize.x / uImgSize.y;
+  vec2 scale = sr > ir ? vec2(1., ir / sr) : vec2(sr / ir, 1.);
+  vec2 p = (uv - .5) * scale / 1.035 + .5 - uMouse * vec2(.012, -.012);
+  vec3 col = texture(uImg, vec2(p.x, 1. - p.y)).rgb;
+  outColor = vec4(col, 1.);
+}`;
+
 export const MAX_GLASS = 12;
 
 export const GLASS_FRAG = `#version 300 es
@@ -282,7 +299,15 @@ uniform vec4 uShape[${MAX_GLASS}];
 uniform vec4 uTint[${MAX_GLASS}];
 uniform vec4 uFx[${MAX_GLASS}];
 uniform vec4 uFx2[${MAX_GLASS}];
+uniform vec4 uClip[${MAX_GLASS}];
 out vec4 outColor;
+
+float clipMask(int i, vec2 P) {
+  vec4 c = uClip[i];
+  vec2 lo = c.xy, hi = c.xy + c.zw;
+  vec2 m = smoothstep(lo - .5, lo + .5, P) * (1. - smoothstep(hi - .5, hi + .5, P));
+  return m.x * m.y;
+}
 
 float sdRound(vec2 p, vec2 b, float r) {
   r = min(r, min(b.x, b.y));
@@ -315,13 +340,14 @@ void main() {
     vec2 half_ = r.zw * .5;
     vec2 center = r.xy + half_;
     float rad = uShape[i].x;
-    float opacity = uFx[i].x;
+    float clip = clipMask(i, P);
+    float opacity = uFx[i].x * clip;
     float sh = uFx[i].z;
-    if (sh > 0.) {
-      float ds = sdRound(P - center - vec2(0., 8.), half_, rad);
-      shadow = max(shadow, sh * opacity * (1. - smoothstep(-6., 26., ds)));
-    }
     float d = sdRound(P - center, half_, rad);
+    if (sh > 0. && d > 0.) {
+      float ds = sdRound(P - center - vec2(0., 10.), half_ - 4., rad);
+      shadow = max(shadow, sh * opacity * (1. - smoothstep(-14., 34., ds)) * smoothstep(0., 6., d));
+    }
     if (d < 1. && opacity > .001) { hit = i; hitD = d; }
   }
 
@@ -333,7 +359,7 @@ void main() {
     float bezel = max(uShape[hit].y, 1.);
     float refr = uShape[hit].z;
     float frost = uShape[hit].w;
-    float opacity = uFx[hit].x;
+    float opacity = uFx[hit].x * clipMask(hit, P);
     float spec = uFx[hit].y;
     float chroma = uFx[hit].w;
     float magnify = uFx2[hit].x;
@@ -379,9 +405,9 @@ void main() {
     g += sheen;
 
     float aa = clamp(.5 - d * uDpr, 0., 1.) * opacity;
-    col = mix(base * (1. - shadow * .55), g, aa);
+    col = mix(base * (1. - shadow * .45), g, aa);
   } else {
-    col *= 1. - shadow * .55;
+    col *= 1. - shadow * .45;
   }
   outColor = vec4(col, 1.);
 }`;

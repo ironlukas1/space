@@ -1,16 +1,16 @@
 import { motion } from "motion/react";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allApps, launch, useApps } from "../apps/registry";
+import { launch, useAllApps } from "../apps/registry";
 import { AppTile } from "./AppGrid";
 
-const ORDER = ["space", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
+const ORDER = ["space", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
 
 export function Launchpad({ onClose }: { onClose: () => void }) {
-  const apps = useApps((s) => s.apps);
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const list = useMemo(() => allApps(apps).filter((d) => !d.hidden), [apps]);
+  const all = useAllApps();
+  const list = useMemo(() => all.filter((d) => !d.hidden), [all]);
   const filtered = list.filter((d) => `${d.name} ${d.description ?? ""} ${d.category}`.toLowerCase().includes(q.toLowerCase()));
   const groups = ORDER.map((c) => ({ c, items: filtered.filter((d) => d.category === c) })).filter((g) => g.items.length);
 

@@ -1,10 +1,12 @@
 import { ChevronLeft, ChevronRight, Download, Save, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useNotify } from "../../lib/notify";
 import { Button } from "../ui";
 import { joinPath, kindOf, KindIcon, rawUrl, type Entry } from "./types";
+
+const PdfView = lazy(() => import("./PdfView"));
 
 export function Preview({
   root,
@@ -69,7 +71,11 @@ export function Preview({
             <audio src={rawUrl(root, path)} controls autoPlay className="w-[420px]" />
           </div>
         )}
-        {kind === "pdf" && <iframe src={rawUrl(root, path)} className="absolute inset-0 h-full w-full border-0 bg-white" title={entry.name} />}
+        {kind === "pdf" && (
+          <Suspense fallback={null}>
+            <PdfView url={rawUrl(root, path)} />
+          </Suspense>
+        )}
         {kind === "text" && <TextEditor root={root} path={path} />}
         {!["image", "video", "audio", "pdf", "text"].includes(kind) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-ink-dim">

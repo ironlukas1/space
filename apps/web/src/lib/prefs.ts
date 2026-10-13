@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { api } from "./api";
-import { WALLPAPERS, type WallpaperId } from "../desktop/Wallpaper";
+import { isWallpaperId, type WallpaperId } from "../desktop/Wallpaper";
+
+export type Shortcut = { id: string; name: string; url: string; openIn: "tab" | "window" };
 
 export type Prefs = {
   wallpaper: WallpaperId;
@@ -8,6 +10,7 @@ export type Prefs = {
   reduceMotion: boolean;
   dock: string[];
   desktopWidgets: string[];
+  shortcuts: Shortcut[];
 };
 
 const defaults: Prefs = {
@@ -16,6 +19,7 @@ const defaults: Prefs = {
   reduceMotion: false,
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],
+  shortcuts: [],
 };
 
 const LOCAL = "space:prefs";
@@ -44,7 +48,7 @@ export const usePrefs = create<Prefs & { loaded: boolean; set: (patch: Partial<P
     load: async () => {
       const remote = await api.get<Partial<Prefs> | null>("/prefs").catch(() => null);
       const merged = { ...defaults, ...local(), ...(remote ?? {}) };
-      if (!WALLPAPERS.some((w) => w.id === merged.wallpaper)) merged.wallpaper = defaults.wallpaper;
+      if (!isWallpaperId(merged.wallpaper)) merged.wallpaper = defaults.wallpaper;
       set({ ...merged, loaded: true });
     },
   }),

@@ -21,7 +21,7 @@ export function LiquidGlass({ children, className = "", style, ...opts }: Props)
   });
 
   return (
-    <div ref={ref} className={`glass-surface ${className}`} style={{ ...style, borderRadius: opts.radius }}>
+    <div ref={ref} className={`glass-surface relative ${className}`} style={{ ...style, borderRadius: opts.radius }}>
       {children}
     </div>
   );
