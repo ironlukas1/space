@@ -1,8 +1,7 @@
 import { Bell, Info, Monitor, Palette, User } from "lucide-react";
 import { useEffect, useState } from "react";
-import { WALLPAPERS } from "../../desktop/Wallpaper";
+import { scenePreview, WALLPAPERS } from "../../desktop/Wallpaper";
 import { WIDGETS } from "../../desktop/Widgets";
-import { supportsRefraction } from "../../glass/LiquidGlass";
 import { api } from "../../lib/api";
 import { duration } from "../../lib/format";
 import { useNotify } from "../../lib/notify";
@@ -48,8 +47,8 @@ function Appearance() {
           {WALLPAPERS.map((w) => (
             <button key={w.id} onClick={() => prefs.set({ wallpaper: w.id })} className="group flex flex-col items-center gap-1.5">
               <div
-                className={`aspect-video w-full rounded-lg ring-2 transition ${prefs.wallpaper === w.id ? "ring-accent" : "ring-transparent group-hover:ring-white/30"}`}
-                style={{ background: w.preview }}
+                className={`aspect-video w-full rounded-lg bg-cover bg-center ring-2 transition ${prefs.wallpaper === w.id ? "ring-accent" : "ring-transparent group-hover:ring-white/30"}`}
+                style={{ backgroundImage: `url(${scenePreview(w.scene) ?? ""}), ${w.fallback}` }}
               />
               <span className="text-[12px] text-ink-dim">{w.name}</span>
             </button>
@@ -57,7 +56,7 @@ function Appearance() {
         </div>
       </Section>
       <Section title="Glass">
-        <Row label="Glass style" hint={supportsRefraction ? "Liquid bends the wallpaper at the edges." : "Liquid needs a Chromium browser; this one uses frosted."}>
+        <Row label="Glass style" hint="Liquid renders real refraction of the wallpaper (Chrome, Edge and Firefox). Frosted is a plain blur.">
           <Segmented
             value={prefs.glass}
             onChange={(glass) => prefs.set({ glass })}
@@ -176,15 +175,42 @@ function Notifications() {
   );
 }
 
+type Versions = { current: string; versions: { version: string; id: string; created: number }[] };
+
 function About() {
   const o = useOverview();
+  const toast = useNotify((s) => s.toast);
+  const [v, setV] = useState<Versions | null>(null);
+  useEffect(() => {
+    api.get<Versions>("/system/versions").then(setV).catch(() => {});
+  }, []);
+  const rollback = async (version: string) => {
+    if (!confirm(`Roll space back to ${version}? It restarts and reloads in a few seconds.`)) return;
+    try {
+      const r = await api.post<{ message: string }>("/system/versions/rollback", { version });
+      toast({ title: r.message, level: "info" });
+      setTimeout(() => location.reload(), 8000);
+    } catch (e) {
+      toast({ title: "Rollback failed", body: (e as Error).message, level: "error" });
+    }
+  };
   return (
-    <Section title="This server">
-      <Row label="Hostname">{o?.info.hostname ?? "…"}</Row>
-      <Row label="OS">{o?.info.os ?? "…"}</Row>
-      <Row label="Kernel">{o?.info.kernel ?? "…"}</Row>
-      <Row label="CPU">{o?.info.cpu ?? "…"}</Row>
-      <Row label="Uptime">{o?.live ? duration(o.live.uptime) : "…"}</Row>
-    </Section>
+    <>
+      <Section title="space">
+        <Row label="Version">{v?.current ?? "…"}</Row>
+        {v?.versions.map((x) => (
+          <Row key={x.version} label={x.version} hint={new Date(x.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}>
+            {x.version === v.current ? <span className="text-[12px] text-good">running</span> : <Button onClick={() => rollback(x.version)}>Roll back</Button>}
+          </Row>
+        ))}
+      </Section>
+      <Section title="This server">
+        <Row label="Hostname">{o?.info.hostname ?? "…"}</Row>
+        <Row label="OS">{o?.info.os ?? "…"}</Row>
+        <Row label="Kernel">{o?.info.kernel ?? "…"}</Row>
+        <Row label="CPU">{o?.info.cpu ?? "…"}</Row>
+        <Row label="Uptime">{o?.live ? duration(o.live.uptime) : "…"}</Row>
+      </Section>
+    </>
   );
 }

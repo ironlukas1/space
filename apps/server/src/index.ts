@@ -12,6 +12,7 @@ import { appsView, findApp } from "./apps";
 import { containerAction, streamLogs } from "./docker";
 import { gpus, liveStats, storage, systemInfo, temperatures } from "./system";
 import { files } from "./files";
+import { versions } from "./versions";
 import {
   clearNotifications,
   expectStop,
@@ -110,6 +111,7 @@ api.get("/apps/:id/logs", (c) => {
 });
 
 api.route("/files", files);
+api.route("/system/versions", versions);
 
 api.get("/notifications", (c) => c.json(listNotifications()));
 api.post("/notifications/read", (c) => {

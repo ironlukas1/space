@@ -5,6 +5,8 @@ services:
     build:
       context: /home/ocino/builds/space
       dockerfile: deploy/Dockerfile
+      args:
+        SPACE_VERSION: ${SPACE_VERSION:-dev}
     image: space:latest
     container_name: space
     restart: unless-stopped

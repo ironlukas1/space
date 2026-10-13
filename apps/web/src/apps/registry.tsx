@@ -24,17 +24,11 @@ export type AppDesc = {
 export function CatalogIcon({ slug, name }: { slug: string; name: string }) {
   const src = (manifest as Record<string, string>)[slug];
   return (
-    <div
-      className="flex h-full w-full items-center justify-center rounded-[22%] p-[16%]"
-      style={{
-        background: "linear-gradient(180deg, #fbfcff 0%, #dde2ef 100%)",
-        boxShadow: "inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -2px 4px rgb(0 0 0 / .08)",
-      }}
-    >
+    <div className="flex h-full w-full items-center justify-center p-[7%]">
       {src ? (
-        <img src={src} alt="" className="h-full w-full object-contain" draggable={false} />
+        <img src={src} alt="" className="h-full w-full object-contain drop-shadow-[0_3px_8px_rgb(0_0_0/0.45)]" draggable={false} />
       ) : (
-        <span className="text-[40%] font-bold text-slate-700">{name[0]}</span>
+        <span className="flex h-full w-full items-center justify-center rounded-[22%] bg-white/15 text-[2em] font-bold text-white">{name[0]}</span>
       )}
     </div>
   );

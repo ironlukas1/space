@@ -1,0 +1,74 @@
+export type GlassOptions = {
+  radius: number;
+  bezel?: number;
+  refraction?: number;
+  frost?: number;
+  tint?: [number, number, number, number];
+  specular?: number;
+  shadow?: number;
+  chroma?: number;
+  magnify?: number;
+  overWindows?: boolean;
+};
+
+export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number };
+
+const entries = new Set<GlassEntry>();
+let order = 0;
+let listeners: (() => void)[] = [];
+
+export const glassState = { active: false };
+
+export function registerGlass(el: HTMLElement, opts: GlassOptions) {
+  const entry = { el, opts, order: ++order };
+  entries.add(entry);
+  return {
+    update: (next: GlassOptions) => {
+      entry.opts = next;
+    },
+    remove: () => {
+      entries.delete(entry);
+    },
+  };
+}
+
+export function glassEntries(): GlassEntry[] {
+  return [...entries].sort((a, b) => a.order - b.order);
+}
+
+export function setGlassActive(active: boolean) {
+  if (glassState.active === active) return;
+  glassState.active = active;
+  listeners.forEach((l) => l());
+}
+
+export function onGlassActive(fn: () => void) {
+  listeners.push(fn);
+  return () => {
+    listeners = listeners.filter((l) => l !== fn);
+  };
+}
+
+export function effectiveOpacity(el: HTMLElement): number {
+  let o = 1;
+  let node: HTMLElement | null = el;
+  for (let i = 0; node && i < 5; i++, node = node.parentElement) {
+    const s = getComputedStyle(node);
+    if (s.visibility === "hidden" || s.display === "none") return 0;
+    o *= Number(s.opacity);
+    if (o < 0.01) return 0;
+  }
+  return o;
+}
+
+function intersects(a: DOMRect, b: DOMRect) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function coveredByWindow(rect: DOMRect): boolean {
+  for (const win of document.querySelectorAll<HTMLElement>("[data-win-id]")) {
+    if (win.style.visibility === "hidden" || win.dataset.minimized === "1") continue;
+    if (intersects(rect, win.getBoundingClientRect())) return true;
+  }
+  return false;
+}

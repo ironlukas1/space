@@ -11,11 +11,11 @@ const base = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons";
 for (const slug of [...new Set(apps.map((a) => a.icon))]) {
   if (existsSync(join(out, `${slug}.svg`)) || existsSync(join(out, `${slug}.png`))) continue;
   let saved = false;
-  for (const ext of ["svg", "png"]) {
-    const res = await fetch(`${base}/${ext}/${slug}.${ext}`);
+  for (const [ext, variant] of [["svg", "-light"], ["svg", ""], ["png", "-light"], ["png", ""]]) {
+    const res = await fetch(`${base}/${ext}/${slug}${variant}.${ext}`);
     if (!res.ok) continue;
     await Bun.write(join(out, `${slug}.${ext}`), await res.arrayBuffer());
-    console.log(`ok   ${slug}.${ext}`);
+    console.log(`ok   ${slug}${variant}.${ext}`);
     saved = true;
     break;
   }

@@ -23,10 +23,8 @@ export function TopBar({ onSpotlight, onLogout, onNotifications, unread }: { onS
       className="fixed inset-x-0 top-0 flex h-[30px] items-center gap-4 px-4 text-[13px]"
       style={{
         zIndex: 95000,
-        background: "rgb(10 12 24 / 0.28)",
-        backdropFilter: "blur(30px) saturate(1.6)",
-        WebkitBackdropFilter: "blur(30px) saturate(1.6)",
-        boxShadow: "inset 0 -1px 0 rgb(255 255 255 / 0.06)",
+        background: "linear-gradient(180deg, rgb(4 6 14 / 0.55), rgb(4 6 14 / 0.18) 70%, transparent)",
+        textShadow: "0 1px 6px rgb(0 0 0 / 0.6)",
       }}
     >
       <button

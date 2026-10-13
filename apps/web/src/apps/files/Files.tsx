@@ -510,7 +510,7 @@ export default function Files({ props }: BuiltinProps) {
                           src={rawUrl(loc.root, joinPath(loc.path, e.name))}
                           loading="lazy"
                           alt=""
-                          className="max-h-[64px] max-w-[88px] rounded-md object-contain shadow-md"
+                          className="h-[64px] w-[88px] rounded-md object-contain drop-shadow-md"
                           draggable={false}
                         />
                       ) : (

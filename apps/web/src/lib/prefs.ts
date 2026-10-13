@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "./api";
-import type { WallpaperId } from "../desktop/Wallpaper";
+import { WALLPAPERS, type WallpaperId } from "../desktop/Wallpaper";
 
 export type Prefs = {
   wallpaper: WallpaperId;
@@ -11,7 +11,7 @@ export type Prefs = {
 };
 
 const defaults: Prefs = {
-  wallpaper: "nebula",
+  wallpaper: "saturn",
   glass: "liquid",
   reduceMotion: false,
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
@@ -43,7 +43,9 @@ export const usePrefs = create<Prefs & { loaded: boolean; set: (patch: Partial<P
     },
     load: async () => {
       const remote = await api.get<Partial<Prefs> | null>("/prefs").catch(() => null);
-      set({ ...defaults, ...local(), ...(remote ?? {}), loaded: true });
+      const merged = { ...defaults, ...local(), ...(remote ?? {}) };
+      if (!WALLPAPERS.some((w) => w.id === merged.wallpaper)) merged.wallpaper = defaults.wallpaper;
+      set({ ...merged, loaded: true });
     },
   }),
 );

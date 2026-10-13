@@ -90,7 +90,7 @@ export default function Monitor() {
                     g.memUsed != null && `${bytes(g.memUsed)} / ${bytes(g.memTotal)}`,
                     g.temp != null && `${g.temp}°C`,
                     g.power != null && `${g.power.toFixed(0)} W`,
-                    g.freqMhz != null && `${g.freqMhz} MHz`,
+                    g.freqMhz != null && (g.freqMhz ? `${g.freqMhz} MHz` : "idle"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}

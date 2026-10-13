@@ -175,6 +175,7 @@ export function Window({
       <motion.div
         ref={el}
         data-win-id={win.id}
+        data-minimized={win.minimized ? "1" : "0"}
         initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 16 }}
         animate={controls}
         exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
@@ -202,16 +203,16 @@ export function Window({
           className="relative flex h-10 shrink-0 cursor-default items-center gap-3 px-3.5"
           style={{ background: focused ? "rgb(255 255 255 / 0.05)" : "transparent", borderBottom: "1px solid rgb(255 255 255 / 0.07)" }}
         >
-          <div className="group flex items-center gap-2">
-            <TrafficLight color="#ff5f57" label="Close" glyph="×" onClick={() => close(win.id)} dim={!focused} />
-            <TrafficLight color="#febc2e" label="Minimize" glyph="–" onClick={() => minimize(win.id)} dim={!focused} />
-            <TrafficLight color="#28c840" label="Zoom" glyph="+" onClick={toggleMax} dim={!focused} />
-          </div>
+          <div className="relative z-[1] flex items-center gap-1">{toolbar}</div>
           <div className="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2 text-[13px] font-medium text-ink/90">
             <span className="h-4 w-4 overflow-hidden rounded-[4px]">{icon}</span>
             <span className={focused ? "" : "text-ink-dim"}>{win.title}</span>
           </div>
-          <div className="ml-auto flex items-center gap-1">{toolbar}</div>
+          <div className="group relative z-[1] ml-auto flex items-center gap-2">
+            <TrafficLight color="#febc2e" label="Minimize" glyph="–" onClick={() => minimize(win.id)} dim={!focused} />
+            <TrafficLight color="#28c840" label="Zoom" glyph="+" onClick={toggleMax} dim={!focused} />
+            <TrafficLight color="#ff5f57" label="Close" glyph="×" onClick={() => close(win.id)} dim={!focused} />
+          </div>
         </div>
         <div className="relative min-h-0 flex-1">{children}</div>
         {win.mode === "normal" &&

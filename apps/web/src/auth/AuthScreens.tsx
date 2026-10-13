@@ -7,7 +7,7 @@ function Card({ title, subtitle, children }: { title: string; subtitle?: string;
   return (
     <div className="fixed inset-0 flex items-center justify-center">
       <motion.div initial={{ opacity: 0, y: 20, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 24 }}>
-        <LiquidGlass radius={28} bezel={24} strength={44} className="w-[380px] p-8" tint="rgb(20 24 44 / 0.35)">
+        <LiquidGlass radius={30} bezel={30} refraction={1} frost={2.4} chroma={0.15} shadow={0.6} tint={[0.04, 0.05, 0.1, 0.32]} className="w-[380px] p-8">
           <div className="relative flex flex-col items-center">
             <img src="/favicon.svg" alt="" className="mb-4 h-14 w-14 drop-shadow-[0_6px_20px_rgb(120_130_255/.5)]" />
             <h1 className="text-[24px] font-semibold tracking-tight">{title}</h1>

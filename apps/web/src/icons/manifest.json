@@ -10,9 +10,7 @@
   "qbittorrent": "/icons/qbittorrent.svg",
   "tdarr": "/icons/tdarr.svg",
   "home-assistant": "/icons/home-assistant.svg",
-  "vaultwarden": "/icons/vaultwarden.svg",
   "searxng": "/icons/searxng.svg",
-  "opengist": "/icons/opengist.svg",
   "pingvin-share": "/icons/pingvin-share.svg",
   "privatebin": "/icons/privatebin.svg",
   "grafana": "/icons/grafana.svg",
@@ -26,6 +24,8 @@
   "home-assistant-alt": "/icons/home-assistant-alt.svg",
   "python": "/icons/python.svg",
   "minecraft": "/icons/minecraft.svg",
-  "epic-games": "/icons/epic-games.svg",
-  "nginx": "/icons/nginx.svg"
+  "nginx": "/icons/nginx.svg",
+  "vaultwarden": "/icons/vaultwarden.svg",
+  "opengist": "/icons/opengist.svg",
+  "epic-games": "/icons/epic-games.svg"
 }

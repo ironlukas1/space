@@ -32,7 +32,7 @@ export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
       onMouseMove={(e) => mouseX.set(e.clientX)}
       onMouseLeave={() => mouseX.set(Infinity)}
     >
-      <LiquidGlass radius={24} bezel={20} strength={40} className="flex h-[70px] items-end gap-[6px] px-[10px] pb-[9px]">
+      <LiquidGlass radius={26} bezel={24} refraction={1.15} frost={0.35} chroma={0.2} shadow={0.6} overWindows tint={[0.07, 0.08, 0.14, 0.14]} className="flex h-[70px] items-end gap-[6px] px-[10px] pb-[9px]">
         <DockIcon mouseX={mouseX} label="Launchpad" icon={<LaunchpadIcon />} onClick={onLaunchpad} />
         {pinned.map((d) => (
           <DockApp key={d.key} desc={d} mouseX={mouseX} />

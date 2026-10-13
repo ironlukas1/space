@@ -9,7 +9,7 @@ function Widget({ label, children, onClick }: { label: string; children: ReactNo
   return (
     <div className="flex flex-col items-center gap-2">
       <motion.div whileHover={{ y: -2 }} transition={{ type: "spring", stiffness: 400, damping: 25 }} onClick={onClick} className="cursor-default">
-        <LiquidGlass radius={22} bezel={18} strength={34} className="h-[150px] w-[270px] overflow-hidden p-5" tint="rgb(120 170 220 / 0.10)">
+        <LiquidGlass radius={24} bezel={24} refraction={1} frost={1.7} chroma={0.15} shadow={0.45} tint={[0.06, 0.08, 0.14, 0.22]} className="h-[150px] w-[270px] overflow-hidden p-5">
           {children}
         </LiquidGlass>
       </motion.div>
@@ -87,7 +87,7 @@ export function SystemWidget({ onOpen }: { onOpen?: () => void }) {
         {nvidia ? (
           <Pill icon={<Zap size={18} />} label="GPU" value={pct(nvidia.util)} />
         ) : (
-          <Pill icon={<Zap size={18} />} label="iGPU" value={intel?.freqMhz != null ? `${intel.freqMhz} MHz` : "–"} />
+          <Pill icon={<Zap size={18} />} label="iGPU" value={intel?.freqMhz ? `${intel.freqMhz} MHz` : "idle"} />
         )}
         <Pill icon={<Thermometer size={18} />} label="Temp" value={o?.temps.cpu != null ? `${Math.round(o.temps.cpu)}°C` : "–"} />
       </div>
