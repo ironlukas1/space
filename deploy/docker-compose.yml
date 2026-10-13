@@ -1,0 +1,46 @@
+# space: web desktop for max (https://space.example.com). Source: laptop ~/Projects/space, deployed by deploy/deploy.sh.
+# privileged + pid: host on purpose: host terminal (nsenter), GPU stats, host files. Login = password + TOTP.
+services:
+  space:
+    build:
+      context: /home/ocino/builds/space
+      dockerfile: deploy/Dockerfile
+    image: space:latest
+    container_name: space
+    restart: unless-stopped
+    privileged: true
+    pid: host
+    environment:
+      SPACE_ORIGIN: https://space.example.com
+      SPACE_TRUST_CF: "1"
+      SPACE_HOST_EXEC: nsenter
+      SPACE_SHELL_USER: ocino
+      SPACE_HOMELAB: /home/admin/homelab
+      SPACE_TRAEFIK_DIR: /home/admin/homelab/infra/dynamic
+      SPACE_TRAEFIK_API: http://traefik:8080
+      SPACE_PROMETHEUS: http://prometheus:9090
+      SPACE_ROOTS: "home:Home:/space:home,home2:Home 2:/mnt/models2/home:drive,vms:VM Storage:/mnt/models2/vms:vm,models:Models:/mnt/models2/models:models,media:Media:/home/admin/homelab/data:media,nas:Synology:/mnt/synology:nas,config:App configs:/home/admin/homelab:config"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/data
+      - /space:/space
+      - /mnt/models2:/mnt/models2
+      - /home/admin/homelab:/home/admin/homelab
+      - type: bind
+        source: /mnt/synology
+        target: /mnt/synology
+        bind:
+          propagation: rslave
+    networks:
+      - homelab
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.space.rule=Host(`space.example.com`)
+      - traefik.http.routers.space.entrypoints=websecure
+      - traefik.http.routers.space.tls.certresolver=letsencrypt
+      - traefik.http.services.space.loadbalancer.server.port=3000
+      - com.centurylinklabs.watchtower.enable=false
+
+networks:
+  homelab:
+    external: true

@@ -1,0 +1,177 @@
+import { AnimatePresence, motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { allApps, launch, openAppInfo, useApps, type AppDesc } from "../apps/registry";
+import { LiquidGlass } from "../glass/LiquidGlass";
+import { LaunchpadIcon } from "../icons/BuiltinIcons";
+import { usePrefs } from "../lib/prefs";
+import { dockRects, useWm } from "../wm/store";
+import { useMenu } from "./ContextMenu";
+
+const BASE = 52;
+const MAX = 78;
+
+export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
+  const mouseX = useMotionValue(Infinity);
+  const apps = useApps((s) => s.apps);
+  const pins = usePrefs((p) => p.dock);
+  const wins = useWm((s) => s.wins);
+  const descs = allApps(apps);
+  const byKey = new Map(descs.map((d) => [d.key, d]));
+  const pinned = pins.map((k) => byKey.get(k)).filter(Boolean) as AppDesc[];
+  const runningKeys = [...new Set(wins.map((w) => w.key))];
+  const extra = runningKeys
+    .filter((k) => !pins.includes(k))
+    .map((k) => byKey.get(k) ?? (k.startsWith("appinfo:") ? undefined : undefined))
+    .filter(Boolean) as AppDesc[];
+
+  return (
+    <div
+      className="fixed bottom-3 left-1/2 -translate-x-1/2"
+      style={{ zIndex: 90000 }}
+      onMouseMove={(e) => mouseX.set(e.clientX)}
+      onMouseLeave={() => mouseX.set(Infinity)}
+    >
+      <LiquidGlass radius={24} bezel={20} strength={40} className="flex h-[70px] items-end gap-[6px] px-[10px] pb-[9px]">
+        <DockIcon mouseX={mouseX} label="Launchpad" icon={<LaunchpadIcon />} onClick={onLaunchpad} />
+        {pinned.map((d) => (
+          <DockApp key={d.key} desc={d} mouseX={mouseX} />
+        ))}
+        {extra.length > 0 && <div className="mx-1 mb-1 h-[46px] w-px self-end bg-white/20" />}
+        {extra.map((d) => (
+          <DockApp key={d.key} desc={d} mouseX={mouseX} />
+        ))}
+      </LiquidGlass>
+    </div>
+  );
+}
+
+function DockApp({ desc, mouseX }: { desc: AppDesc; mouseX: MotionValue<number> }) {
+  const wins = useWm(useShallow((s) => s.wins.filter((w) => w.key === desc.key)));
+  const focused = useWm((s) => s.focused);
+  const pins = usePrefs((p) => p.dock);
+  const setPrefs = usePrefs((p) => p.set);
+  const showMenu = useMenu((s) => s.show);
+  const running = wins.length > 0;
+  const stopped = desc.app && desc.app.state !== "running" && desc.app.state !== "partial";
+
+  const onClick = () => {
+    const wm = useWm.getState();
+    if (!running) return launch(desc);
+    const top = [...wins].sort((a, b) => b.z - a.z)[0];
+    if (top.minimized) return wm.restore(top.id);
+    if (focused === top.id) return wm.minimize(top.id);
+    wm.focus(top.id);
+  };
+
+  const onContext = (e: React.MouseEvent) =>
+    showMenu(e, [
+      { label: running ? "Show" : "Open", onClick },
+      ...(desc.href ? [{ label: "Open in new tab", onClick: () => window.open(desc.href!, "_blank", "noopener") }] : []),
+      ...(desc.app ? [{ label: "Info, logs & settings", onClick: () => openAppInfo(desc.app!) }] : []),
+      "sep" as const,
+      pins.includes(desc.key)
+        ? { label: "Remove from Dock", onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }
+        : { label: "Keep in Dock", onClick: () => setPrefs({ dock: [...pins, desc.key] }) },
+      ...(running
+        ? ["sep" as const, { label: "Quit", onClick: () => wins.forEach((w) => useWm.getState().close(w.id)) }]
+        : []),
+    ]);
+
+  return (
+    <DockIcon
+      mouseX={mouseX}
+      label={desc.name}
+      icon={desc.icon}
+      onClick={onClick}
+      onContextMenu={onContext}
+      running={running}
+      dim={!!stopped}
+      dockKey={desc.key}
+    />
+  );
+}
+
+function DockIcon({
+  mouseX,
+  label,
+  icon,
+  onClick,
+  onContextMenu,
+  running,
+  dim,
+  dockKey,
+}: {
+  mouseX: MotionValue<number>;
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
+  running?: boolean;
+  dim?: boolean;
+  dockKey?: string;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const reduceMotion = usePrefs((p) => p.reduceMotion);
+  const distance = useTransform(mouseX, (v) => {
+    const b = ref.current?.getBoundingClientRect();
+    return b ? v - b.x - b.width / 2 : Infinity;
+  });
+  const target = useTransform(distance, [-170, 0, 170], [BASE, reduceMotion ? BASE : MAX, BASE]);
+  const size = useSpring(target, { mass: 0.1, stiffness: 190, damping: 14 });
+  const bounce = useAnimationControls();
+  const [hover, setHover] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!dockKey || !ref.current) return;
+    const update = () => ref.current && dockRects.set(dockKey, ref.current.getBoundingClientRect());
+    update();
+    const id = setInterval(update, 1000);
+    return () => {
+      clearInterval(id);
+      dockRects.delete(dockKey);
+    };
+  }, [dockKey]);
+
+  useEffect(() => {
+    if (!dockKey) return;
+    const onLaunch = (e: Event) => {
+      if ((e as CustomEvent).detail === dockKey && !reduceMotion)
+        bounce.start({ y: [0, -22, 0, -9, 0], transition: { duration: 0.75, ease: "easeOut" } });
+    };
+    addEventListener("space:launch", onLaunch);
+    return () => removeEventListener("space:launch", onLaunch);
+  }, [dockKey, reduceMotion]);
+
+  return (
+    <motion.button
+      ref={ref}
+      aria-label={label}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      onHoverStart={() => setHover(true)}
+      onHoverEnd={() => setHover(false)}
+      style={{ width: size, height: size }}
+      className="relative flex shrink-0 items-end justify-center"
+    >
+      <AnimatePresence>
+        {hover && (
+          <div className="pointer-events-none absolute -top-11 left-1/2 flex w-0 justify-center">
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4, transition: { duration: 0.1 } }}
+              className="rounded-lg bg-[#161a2a]/90 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap shadow-[0_6px_20px_rgb(0_0_0/.4),inset_0_0_0_1px_rgb(255_255_255/.1)]"
+            >
+              {label}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      <motion.div animate={bounce} className="h-full w-full" style={{ opacity: dim ? 0.55 : 1, filter: dim ? "grayscale(.6)" : undefined }}>
+        <div className="h-full w-full drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)]">{icon}</div>
+      </motion.div>
+      {running && <span className="absolute -bottom-[7px] h-[4px] w-[4px] rounded-full bg-white/85 shadow-[0_0_6px_rgb(255_255_255/0.8)]" />}
+    </motion.button>
+  );
+}

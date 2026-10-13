@@ -1,0 +1,286 @@
+# Curated apps shown on the space desktop.
+#   project:   docker compose project (com.docker.compose.project)
+#   container: main container (status, logs, stats); helpers are grouped under the app
+#   url:       public URL; private: {port} = reached as https://sp-<id>.example.com behind the space login
+#   open:      iframe (default) | tab (the app forbids framing with its own CSP)
+#   icon:      dashboard-icons slug (vendored into apps/web/public/icons by scripts/fetch-icons.ts)
+
+apps:
+  - id: jellyfin
+    name: Jellyfin
+    category: Media
+    description: Movies and TV
+    project: jellyfin
+    container: jellyfin
+    url: https://jellyfin.example.com
+    icon: jellyfin
+
+  - id: immich
+    name: Immich
+    category: Media
+    description: Photos and videos
+    project: immich
+    container: immich_server
+    helpers: [immich_machine_learning, immich_postgres, immich_redis]
+    url: https://immich.example.com
+    icon: immich
+
+  - id: seerr
+    name: Seerr
+    category: Media
+    description: Request movies and shows
+    project: media_automation
+    container: seerr
+    url: https://seerr.example.com
+    icon: overseerr
+
+  - id: jellystat
+    name: Jellystat
+    category: Media
+    description: Playback statistics
+    project: media_automation
+    container: jellystat
+    helpers: [jellystat-db]
+    private: { port: 3000 }
+    icon: jellystat
+
+  - id: radarr
+    name: Radarr
+    category: Downloads
+    description: Movies
+    project: media_automation
+    container: radarr
+    url: https://radarr.example.com
+    icon: radarr
+
+  - id: sonarr
+    name: Sonarr
+    category: Downloads
+    description: TV shows
+    project: media_automation
+    container: sonarr
+    url: https://sonarr.example.com
+    icon: sonarr
+
+  - id: prowlarr
+    name: Prowlarr
+    category: Downloads
+    description: Indexers
+    project: media_automation
+    container: prowlarr
+    url: https://prowlarr.example.com
+    icon: prowlarr
+
+  - id: bazarr
+    name: Bazarr
+    category: Downloads
+    description: Subtitles
+    project: media_automation
+    container: bazarr
+    private: { port: 6767 }
+    icon: bazarr
+
+  - id: qbittorrent
+    name: qBittorrent
+    category: Downloads
+    description: Torrents over the Surfshark VPN
+    project: media_automation
+    container: qbittorrent
+    helpers: [gluetun]
+    url: https://qbittorrent.example.com
+    open: tab
+    icon: qbittorrent
+
+  - id: tdarr
+    name: Tdarr
+    category: Downloads
+    description: Transcoding
+    project: media_automation
+    container: tdarr-server
+    helpers: [tdarr-node]
+    private: { port: 8265 }
+    icon: tdarr
+
+  - id: homeassistant
+    name: Home Assistant
+    category: Home
+    description: Smart home and the Jarvis voice assistant
+    project: homeassistant
+    container: homeassistant
+    url: https://ha.example.com
+    icon: home-assistant
+
+  - id: vaultwarden
+    name: Vaultwarden
+    category: Home
+    description: Passwords
+    project: vaultwarden
+    container: vaultwarden
+    url: https://vault.example.com
+    open: tab
+    icon: vaultwarden
+
+  - id: searxng
+    name: SearXNG
+    category: Tools
+    description: Private web search
+    project: searxng
+    container: searxng
+    helpers: [searxng-valkey]
+    url: https://search.example.com
+    icon: searxng
+
+  - id: opengist
+    name: Opengist
+    category: Tools
+    description: Code snippets
+    project: opengist
+    container: opengist
+    url: https://gist.example.com
+    icon: opengist
+
+  - id: pingvin
+    name: Pingvin Share
+    category: Tools
+    description: File sharing
+    project: pingvin
+    container: pingvin-share-x
+    url: https://file.example.com
+    icon: pingvin-share
+
+  - id: privatebin
+    name: PrivateBin
+    category: Tools
+    description: Encrypted pastes
+    project: privatebin
+    container: privatebin
+    url: https://paste.example.com
+    open: tab
+    icon: privatebin
+
+  - id: grafana
+    name: Grafana
+    category: System
+    description: Dashboards
+    project: monitoring
+    container: grafana
+    url: https://grafana.example.com
+    icon: grafana
+
+  - id: uptime
+    name: Uptime Kuma
+    category: System
+    description: Status checks
+    project: monitoring
+    container: uptime-kuma
+    url: https://uptime.example.com
+    icon: uptime-kuma
+
+  - id: prometheus
+    name: Prometheus
+    category: System
+    description: Metrics
+    project: monitoring
+    container: prometheus
+    helpers: [node-exporter, cadvisor, exportarr-prowlarr, exportarr-radarr, exportarr-sonarr]
+    private: { port: 9090 }
+    icon: prometheus
+
+  - id: alertmanager
+    name: Alertmanager
+    category: System
+    description: Alert routing
+    project: monitoring
+    container: alertmanager
+    helpers: [notify-bridge]
+    private: { port: 9093 }
+    icon: alertmanager
+
+  - id: technitium
+    name: Technitium DNS
+    category: System
+    description: LAN DNS and ad blocking
+    project: technitium
+    container: technitium
+    url: https://dns.example.com
+    open: tab
+    icon: technitium
+
+  - id: traefik
+    name: Traefik
+    category: System
+    description: Reverse proxy and TLS
+    project: infra
+    container: traefik
+    icon: traefik
+
+  - id: homepage
+    name: Homepage
+    category: System
+    description: The old dashboard
+    project: dashboard
+    container: homepage
+    helpers: [dockerproxy]
+    url: https://home.example.com
+    icon: homepage
+
+  - id: watchtower
+    name: Watchtower
+    category: System
+    description: Nightly image updates
+    project: watchtowerr
+    container: watchtowerr-watchtower-1
+    icon: watchtower
+
+  - id: voice
+    name: Jarvis Voice
+    category: Home
+    description: Whisper, Piper and wake word for the voice assistant
+    project: voice
+    container: wyoming-whisper-router
+    helpers: [wyoming-whisper, wyoming-piper, wyoming-openwakeword]
+    icon: home-assistant-alt
+
+  - id: jarvis-lab
+    name: Jarvis Lab
+    category: Home
+    description: Voice assistant test bench (LAN only)
+    project: jarvis-lab
+    container: jarvis-lab
+    icon: python
+
+  - id: minecraft
+    name: Minecraft
+    category: Games
+    description: Better MC (NeoForge) server
+    project: minecraft
+    container: minecraft
+    icon: minecraft
+
+  - id: epicgames
+    name: Epic Free Games
+    category: Games
+    description: Claims free Epic games
+    project: epicgames
+    container: epicgames-freegames
+    url: https://epic.example.com
+    icon: epic-games
+
+  - id: menufy
+    name: Menufy
+    category: Sites
+    description: Static site
+    project: menufy
+    container: menufy
+    url: https://menufy.example.com
+    icon: nginx
+
+  - id: nexar
+    name: nexar.sk
+    category: Sites
+    description: Static site
+    project: nexar
+    container: nexar-web
+    url: https://nexar.sk
+    open: tab
+    icon: nginx

@@ -1,0 +1,28 @@
+FROM oven/bun:1.3 AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+RUN bun install --frozen-lockfile
+COPY apps apps
+COPY catalog catalog
+RUN cd apps/web && bunx vite build
+
+FROM docker:29-cli AS dockercli
+
+FROM oven/bun:1.3
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends zip ca-certificates util-linux \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+WORKDIR /app
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/apps/server apps/server
+COPY --from=build /app/apps/web/dist apps/web/dist
+COPY catalog catalog
+WORKDIR /app/apps/server
+ENV NODE_ENV=production PORT=3000 SPACE_DATA=/data SPACE_WEB_DIST=/app/apps/web/dist SPACE_CATALOG=/app/catalog/apps.yaml
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s CMD bun -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["bun", "src/index.ts"]
