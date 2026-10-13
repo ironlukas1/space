@@ -1,7 +1,6 @@
 import { Bell, Image, Info, Monitor, Palette, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { WallpaperPage } from "./WallpaperPage";
-import { WIDGETS } from "../../desktop/Widgets";
 import { api } from "../../lib/api";
 import { duration } from "../../lib/format";
 import { useNotify } from "../../lib/notify";
@@ -67,21 +66,13 @@ function Appearance() {
 }
 
 function DesktopPage() {
-  const prefs = usePrefs();
   return (
     <Section title="Widgets">
-      {Object.entries(WIDGETS).map(([id, w]) => (
-        <Row key={id} label={w.name}>
-          <Toggle
-            checked={prefs.desktopWidgets.includes(id)}
-            onChange={(on) =>
-              prefs.set({
-                desktopWidgets: on ? [...prefs.desktopWidgets, id] : prefs.desktopWidgets.filter((x) => x !== id),
-              })
-            }
-          />
-        </Row>
-      ))}
+      <Row label="Desktop widgets" hint="Pick up to 3, like on Umbrel. Also on the desktop's right-click menu.">
+        <Button variant="primary" onClick={() => window.dispatchEvent(new Event("space:edit-widgets"))}>
+          Edit widgets
+        </Button>
+      </Row>
       <p className="mt-3 text-[12px] text-ink-faint">Dock apps: right-click an app and choose Keep in Dock or Remove from Dock.</p>
     </Section>
   );

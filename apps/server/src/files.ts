@@ -393,6 +393,38 @@ files.put("/text", async (c) => {
   return c.json({ ok: true, mtime: statSync(abs).mtimeMs });
 });
 
+let recentCache: { ts: number; items: unknown[] } | null = null;
+
+files.get("/recent", (c) => {
+  if (recentCache && Date.now() - recentCache.ts < 30_000) return c.json(recentCache.items);
+  const found: { root: string; path: string; name: string; size: number; mtime: number }[] = [];
+  for (const r of config.roots.filter((x) => x.id === "home" || x.id === "home2")) {
+    if (!existsSync(r.path)) continue;
+    const base = realpathSync(r.path);
+    const queue: [string, number][] = [[base, 0]];
+    let scanned = 0;
+    while (queue.length && scanned < 20_000) {
+      const [dir, depth] = queue.shift()!;
+      let names: string[];
+      try {
+        names = readdirSync(dir);
+      } catch {
+        continue;
+      }
+      for (const n of names) {
+        scanned++;
+        if (n.startsWith(".") || n === "node_modules") continue;
+        const e = entry(dir, n);
+        if (e.type === "dir" && !e.link && depth < 4) queue.push([join(dir, n), depth + 1]);
+        else if (e.type === "file") found.push({ root: r.id, path: relative(base, dir), name: n, size: e.size, mtime: e.mtime });
+      }
+    }
+  }
+  const items = found.sort((a, b) => b.mtime - a.mtime).slice(0, 8);
+  recentCache = { ts: Date.now(), items };
+  return c.json(items);
+});
+
 files.get("/search", (c) => {
   const rootId = c.req.query("root")!;
   const q = (c.req.query("q") ?? "").toLowerCase().trim();

@@ -12,6 +12,9 @@ services:
     restart: unless-stopped
     privileged: true
     pid: host
+    env_file:
+      - path: .env
+        required: false
     environment:
       SPACE_ORIGIN: https://space.example.com
       SPACE_TRUST_CF: "1"

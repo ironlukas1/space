@@ -10,7 +10,8 @@ import { auth, bridgeLanding, csrfGuard, ensureSetupToken, requireAuth } from ".
 import { startTraefikSync } from "./traefik";
 import { appsView, findApp } from "./apps";
 import { containerAction, streamLogs } from "./docker";
-import { gpus, liveStats, storage, systemInfo, temperatures } from "./system";
+import { liveStats } from "./system";
+import { hosts, overview } from "./hosts";
 import { files } from "./files";
 import { versions } from "./versions";
 import { wallpapers } from "./wallpapers";
@@ -163,9 +164,11 @@ api.put("/prefs", async (c) => {
 });
 
 api.get("/system/live", (c) => c.json(liveStats()));
-api.get("/system/overview", async (c) =>
-  c.json({ info: systemInfo(), live: liveStats(), temps: temperatures(), gpus: await gpus(), storage: storage() }),
-);
+api.get("/system/hosts", (c) => c.json(hosts()));
+api.get("/system/overview", async (c) => {
+  const r = await overview(c.req.query("host") ?? "max");
+  return c.json(r.body as object, r.status as 200);
+});
 
 app.route("/api", api);
 

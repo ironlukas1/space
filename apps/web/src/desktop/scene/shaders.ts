@@ -373,11 +373,10 @@ void main() {
 
     float x = clamp(e / bezel, 0., 1.);
     float s = 1. - x;
-    float slope = x < 1. ? pow(s, 3.) * pow(max(1. - s * s * s * s, 1e-3), -.75) : 0.;
-    slope = min(slope, 5.);
-    vec3 n = normalize(vec3(grad * slope, 1.));
-    vec3 rd = refract(vec3(0., 0., -1.), n, 1. / 1.5);
-    vec2 off = rd.xy / max(-rd.z, .25) * bezel * refr;
+    // Inward sampling offset with a smooth (1-x)^2.6 profile. Its slope is capped below 1 so the
+    // mapping never folds back on itself (a fold shows up as a hard line across the glass).
+    float amp = .36 * bezel * min(refr, 1.05);
+    vec2 off = -grad * amp * pow(s, 2.6);
 
     vec2 sp = center + rel * (1. - magnify) + off;
     vec3 g;

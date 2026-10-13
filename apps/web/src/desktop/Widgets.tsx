@@ -1,22 +1,38 @@
-import { Cpu, HardDrive, MemoryStick, Thermometer, Zap } from "lucide-react";
+import {
+  Bell,
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Cpu,
+  Download,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  Moon,
+  Sun,
+  Thermometer,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { motion } from "motion/react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { create } from "zustand";
+import { BUILTINS, launch, useApps } from "../apps/registry";
+import { kindOf, KindIcon } from "../apps/files/types";
+import { FilesIcon, MachinesIcon, MonitorIcon } from "../icons/BuiltinIcons";
 import { LiquidGlass } from "../glass/LiquidGlass";
-import { bytes, pct } from "../lib/format";
-import { useOverview } from "../lib/overview";
+import { api } from "../lib/api";
+import { bytes, pct, rate } from "../lib/format";
+import { useNotify } from "../lib/notify";
+import { useHost, useOverview } from "../lib/overview";
 
-function Widget({ label, children, onClick }: { label: string; children: ReactNode; onClick?: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <motion.div whileHover={{ y: -2 }} transition={{ type: "spring", stiffness: 400, damping: 25 }} onClick={onClick} className="cursor-default">
-        <LiquidGlass radius={24} bezel={24} refraction={1} frost={1.7} chroma={0.15} shadow={0.45} tint={[0.06, 0.08, 0.14, 0.22]} className="h-[150px] w-[270px] overflow-hidden p-5">
-          {children}
-        </LiquidGlass>
-      </motion.div>
-      <span className="text-[12px] text-ink/85 [text-shadow:0_1px_4px_rgb(0_0_0/.6)]">{label}</span>
-    </div>
-  );
-}
+const builtin = (key: string) => BUILTINS.find((b) => b.key === key)!;
+const open = (key: string, props?: Record<string, unknown>) => launch(builtin(key), props);
+const shortGpu = (name: string) => name.replace(/^NVIDIA (GeForce )?/, "").replace(/^Intel /, "");
 
 function Bar({ value }: { value: number }) {
   return (
@@ -31,72 +47,384 @@ function Bar({ value }: { value: number }) {
   );
 }
 
-export function StorageWidget({ onOpen }: { onOpen?: () => void }) {
-  const o = useOverview();
-  const main = o?.storage[0];
+function Big({ label, value, unit, foot, bar }: { label: string; value: string; unit?: string; foot: string; bar?: number }) {
   return (
-    <Widget label="Storage" onClick={onOpen}>
-      <div className="relative flex h-full flex-col">
-        <div className="text-[13px] text-ink-dim">Storage</div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="text-[26px] font-semibold tracking-tight">{bytes(main?.used)}</span>
-          <span className="text-[13px] text-ink-faint">/ {bytes(main?.total)}</span>
-        </div>
-        <div className="mt-auto mb-3 text-[13px] text-ink-dim">{main ? `${bytes(main.free)} left` : "…"}</div>
-        <Bar value={main ? (100 * main.used) / main.total : 0} />
+    <div className="flex h-full flex-col">
+      <div className="text-[13px] text-ink-dim">{label}</div>
+      <div className="mt-1.5 flex items-baseline gap-1.5">
+        <span className="text-[26px] font-semibold tracking-tight tabular-nums">{value}</span>
+        {unit && <span className="truncate text-[13px] text-ink-faint">{unit}</span>}
       </div>
-    </Widget>
-  );
-}
-
-export function MemoryWidget({ onOpen }: { onOpen?: () => void }) {
-  const m = useOverview()?.live?.memory;
-  return (
-    <Widget label="Memory" onClick={onOpen}>
-      <div className="relative flex h-full flex-col">
-        <div className="text-[13px] text-ink-dim">Memory</div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="text-[26px] font-semibold tracking-tight">{bytes(m?.used)}</span>
-          <span className="text-[13px] text-ink-faint">/ {bytes(m?.total)}</span>
-        </div>
-        <div className="mt-auto mb-3 text-[13px] text-ink-dim">{m ? `${bytes(m.available)} available` : "…"}</div>
-        <Bar value={m ? (100 * m.used) / m.total : 0} />
-      </div>
-    </Widget>
-  );
-}
-
-function Pill({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return (
-    <div className="flex h-full flex-1 flex-col items-center justify-center gap-1.5 rounded-[18px] bg-white/[0.07] shadow-[inset_0_1px_0_rgb(255_255_255/.12)]">
-      <div className="text-ink/90">{icon}</div>
-      <div className="text-[12px] text-ink-dim">{label}</div>
-      <div className="text-[13px] font-semibold tabular-nums">{value}</div>
+      <div className="mt-auto mb-3 truncate text-[13px] text-ink-dim">{foot}</div>
+      {bar !== undefined && <Bar value={bar} />}
     </div>
   );
 }
 
-export function SystemWidget({ onOpen }: { onOpen?: () => void }) {
-  const o = useOverview();
-  const nvidia = o?.gpus.find((g) => g.vendor === "nvidia" && !g.error);
-  const intel = o?.gpus.find((g) => g.vendor === "intel");
+function Pill({ icon, label, value, dot }: { icon: ReactNode; label: string; value: string; dot?: string }) {
   return (
-    <Widget label="Live Usage" onClick={onOpen}>
-      <div className="flex h-full gap-2.5 p-0">
-        <Pill icon={<Cpu size={18} />} label="CPU" value={pct(o?.live?.cpu.percent, 1)} />
-        {nvidia ? (
-          <Pill icon={<Zap size={18} />} label="GPU" value={pct(nvidia.util)} />
-        ) : (
-          <Pill icon={<Zap size={18} />} label="iGPU" value={intel?.freqMhz ? `${intel.freqMhz} MHz` : "idle"} />
-        )}
-        <Pill icon={<Thermometer size={18} />} label="Temp" value={o?.temps.cpu != null ? `${Math.round(o.temps.cpu)}°C` : "–"} />
-      </div>
-    </Widget>
+    <div className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[18px] bg-white/[0.07] px-1 shadow-[inset_0_1px_0_rgb(255_255_255/.12)]">
+      {dot && <span className={`absolute top-2.5 right-2.5 h-2 w-2 rounded-full ${dot}`} />}
+      <div className="text-ink/90">{icon}</div>
+      <div className="max-w-full truncate text-[12px] text-ink-dim">{label}</div>
+      <div className="max-w-full truncate text-[13px] font-semibold tabular-nums">{value}</div>
+    </div>
   );
 }
 
-export const WIDGETS: Record<string, { name: string; Component: (p: { onOpen?: () => void }) => ReactNode; icon: ReactNode }> = {
-  storage: { name: "Storage", Component: StorageWidget, icon: <HardDrive size={16} /> },
-  memory: { name: "Memory", Component: MemoryWidget, icon: <MemoryStick size={16} /> },
-  system: { name: "Live Usage", Component: SystemWidget, icon: <Cpu size={16} /> },
+function Spark({ data, max }: { data: number[]; max?: number }) {
+  const m = max ?? Math.max(1, ...data);
+  return (
+    <div className="flex h-10 items-end gap-[3px]">
+      {Array.from({ length: 24 }, (_, i) => data[data.length - 24 + i]).map((v, i) => (
+        <div key={i} className="flex-1 rounded-sm bg-white/80" style={{ height: `${v == null ? 4 : Math.max(4, (100 * v) / m)}%`, opacity: v == null ? 0.15 : 0.35 + (0.65 * i) / 23 }} />
+      ))}
+    </div>
+  );
+}
+
+function StorageBody() {
+  const s = useOverview()?.storage[0];
+  return <Big label="Storage" value={bytes(s?.used)} unit={`/ ${bytes(s?.total)}`} foot={s ? `${bytes(s.free)} left` : "…"} bar={s ? (100 * s.used) / s.total : 0} />;
+}
+
+function MemoryBody() {
+  const m = useOverview()?.live?.memory;
+  return <Big label="Memory" value={bytes(m?.used)} unit={`/ ${bytes(m?.total)}`} foot={m ? `${bytes(m.available)} available` : "…"} bar={m ? (100 * m.used) / m.total : 0} />;
+}
+
+function SystemBody() {
+  const o = useOverview();
+  const nvidia = o?.gpus.find((g) => g.vendor === "nvidia" && !g.error);
+  return (
+    <div className="flex h-full gap-2.5">
+      <Pill icon={<Cpu size={18} />} label="CPU" value={pct(o?.live?.cpu.percent, 1)} />
+      <Pill icon={<Zap size={18} />} label="GPU" value={nvidia ? pct(nvidia.util) : "–"} />
+      <Pill icon={<Thermometer size={18} />} label="Temp" value={o?.temps.cpu != null ? `${Math.round(o.temps.cpu)}°C` : "–"} />
+    </div>
+  );
+}
+
+function CpuBody() {
+  const { data, history } = useHost("max");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-baseline">
+        <span className="text-[13px] text-ink-dim">CPU</span>
+        <span className="ml-auto text-[12px] text-ink-faint">{data?.live ? `${data.live.cpu.threads} threads` : ""}</span>
+      </div>
+      <div className="mt-1 text-[26px] font-semibold tabular-nums">{pct(data?.live?.cpu.percent, 1)}</div>
+      <div className="mt-auto">
+        <Spark data={history.cpu} max={100} />
+      </div>
+    </div>
+  );
+}
+
+function NetworkBody() {
+  const { data, history } = useHost("max");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="text-[13px] text-ink-dim">Network</div>
+      <div className="mt-1 text-[22px] font-semibold tabular-nums">↓ {rate(data?.live?.net.rxPerSec)}</div>
+      <div className="text-[12px] text-ink-faint tabular-nums">↑ {rate(data?.live?.net.txPerSec)}</div>
+      <div className="mt-auto">
+        <Spark data={history.rx.map((v, i) => v + (history.tx[i] ?? 0))} />
+      </div>
+    </div>
+  );
+}
+
+function GpuBody() {
+  const g = useOverview()?.gpus.find((x) => x.vendor === "nvidia" && !x.error);
+  return (
+    <Big
+      label={g ? shortGpu(g.name) : "GPU"}
+      value={g ? pct(g.util) : "–"}
+      unit={g?.temp != null ? `${g.temp}°C · ${g.power?.toFixed(0) ?? "–"} W` : undefined}
+      foot={g ? `${bytes(g.memUsed)} of ${bytes(g.memTotal)} VRAM` : "No NVIDIA GPU"}
+      bar={g?.memUsed && g.memTotal ? (100 * g.memUsed) / g.memTotal : 0}
+    />
+  );
+}
+
+type Recent = { root: string; path: string; name: string; size: number; mtime: number };
+const useRecents = create<{ items: Recent[]; ts: number }>(() => ({ items: [], ts: 0 }));
+
+function RecentsBody() {
+  const items = useRecents((s) => s.items);
+  useEffect(() => {
+    if (Date.now() - useRecents.getState().ts < 30_000) return;
+    api.get<Recent[]>("/files/recent").then((items) => useRecents.setState({ items, ts: Date.now() })).catch(() => {});
+  }, []);
+  return (
+    <div className="flex h-full flex-col">
+      <div className="mb-1.5 text-[13px] text-ink-dim">Recents</div>
+      {items.length === 0 && <div className="text-[12px] text-ink-faint">Nothing yet</div>}
+      {items.slice(0, 3).map((f) => (
+        <button
+          key={`${f.path}/${f.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            open("files", { root: f.root, path: f.path });
+          }}
+          className="flex h-[30px] items-center gap-2.5 rounded-md text-left hover:bg-white/[0.06]"
+        >
+          <span className="flex w-5 justify-center">
+            <KindIcon kind={kindOf({ name: f.name, type: "file" })} size={20} />
+          </span>
+          <span className="truncate text-[13px]">{f.name.replace(/\.[^.]+$/, "")}</span>
+          <span className="shrink-0 text-[10px] tracking-wide text-ink-faint uppercase">{f.name.includes(".") ? f.name.split(".").pop() : ""}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const FOLDERS: { name: string; path: string; icon: LucideIcon }[] = [
+  { name: "Downloads", path: "Downloads", icon: Download },
+  { name: "Pictures", path: "Pictures", icon: ImageIcon },
+  { name: "Videos", path: "Videos", icon: Film },
+  { name: "Documents", path: "Documents", icon: FileText },
+];
+
+function FoldersBody() {
+  return (
+    <div className="grid h-full grid-cols-2 gap-2">
+      {FOLDERS.map(({ name, path, icon: Icon }) => (
+        <button
+          key={name}
+          onClick={(e) => {
+            e.stopPropagation();
+            open("files", { root: "home", path });
+          }}
+          className="flex items-center gap-2 rounded-xl bg-white/[0.07] px-2.5 text-left shadow-[inset_0_1px_0_rgb(255_255_255/.1)] hover:bg-white/[0.12]"
+        >
+          <span className="flex h-7 w-8 shrink-0 items-center justify-center rounded-md bg-gradient-to-b from-[#9b7bff] to-[#6d4cf0]">
+            <Icon size={14} className="text-white" />
+          </span>
+          <span className="truncate text-[12px] font-medium">{name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MachinePill({ host }: { host: string }) {
+  const { data, error } = useHost(host);
+  const online = !!data && !error;
+  const nvidia = data?.gpus.find((g) => g.vendor === "nvidia" && !g.error);
+  const mem = data?.live ? (100 * data.live.memory.used) / data.live.memory.total : null;
+  return (
+    <Pill
+      icon={<span className="text-[13px] font-semibold">{host}</span>}
+      label={!online ? "offline" : nvidia ? `GPU ${pct(nvidia.util)}` : `RAM ${pct(mem)}`}
+      value={online ? `CPU ${pct(data?.live?.cpu.percent)}` : "–"}
+      dot={online ? "bg-good" : "bg-bad"}
+    />
+  );
+}
+
+function MachinesBody() {
+  return (
+    <div className="flex h-full gap-2.5">
+      {["max", "p620", "dell"].map((h) => (
+        <MachinePill key={h} host={h} />
+      ))}
+    </div>
+  );
+}
+
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+function ClockBody() {
+  const now = useNow();
+  return (
+    <div className="flex h-full flex-col">
+      <div className="text-[13px] text-ink-dim">{now.toLocaleDateString("en-GB", { weekday: "long" })}</div>
+      <div className="mt-1 text-[42px] leading-none font-semibold tracking-tight tabular-nums">
+        {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+        <span className="ml-1 text-[18px] text-ink-faint">{String(now.getSeconds()).padStart(2, "0")}</span>
+      </div>
+      <div className="mt-auto text-[13px] text-ink-dim">{now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</div>
+    </div>
+  );
+}
+
+type Weather = { temp: number; code: number; day: boolean; hi: number; lo: number; wind: number; ts: number };
+const useWeather = create<{ w: Weather | null }>(() => ({ w: null }));
+
+function weatherIcon(code: number, day: boolean): [LucideIcon, string] {
+  if (code === 0) return day ? [Sun, "Clear"] : [Moon, "Clear"];
+  if (code <= 2) return [CloudSun, "Partly cloudy"];
+  if (code === 3) return [Cloud, "Overcast"];
+  if (code <= 48) return [CloudFog, "Fog"];
+  if (code <= 57) return [CloudDrizzle, "Drizzle"];
+  if (code <= 67 || (code >= 80 && code <= 82)) return [CloudRain, "Rain"];
+  if (code <= 77 || code === 85 || code === 86) return [CloudSnow, "Snow"];
+  return [CloudLightning, "Thunderstorm"];
+}
+
+function WeatherBody() {
+  const w = useWeather((s) => s.w);
+  useEffect(() => {
+    if (w && Date.now() - w.ts < 600_000) return;
+    fetch(
+      "https://api.open-meteo.com/v1/forecast?latitude=48.1486&longitude=17.1077&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+    )
+      .then((r) => r.json())
+      .then((d) =>
+        useWeather.setState({
+          w: {
+            temp: d.current.temperature_2m,
+            code: d.current.weather_code,
+            day: !!d.current.is_day,
+            hi: d.daily.temperature_2m_max[0],
+            lo: d.daily.temperature_2m_min[0],
+            wind: d.current.wind_speed_10m,
+            ts: Date.now(),
+          },
+        }),
+      )
+      .catch(() => {});
+  }, []);
+  const [Icon, label] = w ? weatherIcon(w.code, w.day) : [Cloud, "…"];
+  return (
+    <div className="flex h-full flex-col">
+      <div className="text-[13px] text-ink-dim">Bratislava</div>
+      <div className="mt-1 flex items-center gap-3">
+        <span className="text-[34px] leading-none font-semibold tabular-nums">{w ? `${Math.round(w.temp)}°` : "–"}</span>
+        <Icon size={30} className="text-ink/90" />
+      </div>
+      <div className="mt-auto text-[13px] text-ink-dim">{label}</div>
+      <div className="text-[12px] text-ink-faint tabular-nums">{w ? `H ${Math.round(w.hi)}° · L ${Math.round(w.lo)}° · ${Math.round(w.wind)} km/h` : ""}</div>
+    </div>
+  );
+}
+
+function AppsBody() {
+  const apps = useApps((s) => s.apps);
+  const running = apps.filter((a) => a.state === "running").length;
+  const attention = apps.filter((a) => a.state !== "running");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="text-[13px] text-ink-dim">Apps</div>
+      <div className="mt-1 flex items-baseline gap-1.5">
+        <span className="text-[26px] font-semibold tabular-nums">{running}</span>
+        <span className="text-[13px] text-ink-faint">/ {apps.length} running</span>
+      </div>
+      <div className="mt-auto truncate text-[12px] text-ink-dim">
+        {attention.length ? `${attention.map((a) => a.name).slice(0, 3).join(", ")} ${attention.length === 1 ? "needs" : "need"} attention` : "Everything is up"}
+      </div>
+      <div className="mt-2 flex gap-[3px]">
+        {apps.map((a) => (
+          <span
+            key={a.id}
+            title={`${a.name}: ${a.state}`}
+            className={`h-1.5 flex-1 rounded-full ${a.state === "running" ? "bg-good/80" : a.state === "partial" || a.state === "restarting" ? "bg-warn" : "bg-bad"}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NotificationsBody() {
+  const items = useNotify((s) => s.items);
+  return (
+    <div className="flex h-full flex-col">
+      <div className="mb-1.5 flex items-center text-[13px] text-ink-dim">
+        Notifications
+        <Bell size={13} className="ml-auto" />
+      </div>
+      {items.length === 0 && <div className="text-[12px] text-ink-faint">Nothing new</div>}
+      {items.slice(0, 3).map((n) => (
+        <div key={n.id} className="flex h-[28px] items-center gap-2">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${n.level === "error" ? "bg-bad" : n.level === "warning" ? "bg-warn" : n.level === "success" ? "bg-good" : "bg-accent"}`} />
+          <span className="truncate text-[12.5px]">{n.title}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ClockGlyph() {
+  return (
+    <svg viewBox="0 0 64 64" className="h-full w-full">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#f5f6fa" />
+      <circle cx="32" cy="32" r="21" fill="none" stroke="#1d2130" strokeWidth="3" />
+      <path d="M32 18v14l9 6" stroke="#1d2130" strokeWidth="4" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
+export type WidgetDef = { name: string; group: string; Body: () => ReactNode; onOpen?: () => void };
+
+export const MAX_WIDGETS = 3;
+
+export const WIDGET_GROUPS: { name: string; icon: ReactNode }[] = [
+  { name: "Live Usage", icon: <MonitorIcon /> },
+  { name: "Files", icon: <FilesIcon /> },
+  { name: "Machines", icon: <MachinesIcon /> },
+  { name: "Time & weather", icon: <ClockGlyph /> },
+  { name: "space", icon: <img src="/favicon.svg" alt="" className="h-full w-full" /> },
+];
+
+export const WIDGETS: Record<string, WidgetDef> = {
+  storage: { name: "Storage", group: "Live Usage", Body: StorageBody, onOpen: () => open("monitor") },
+  memory: { name: "Memory", group: "Live Usage", Body: MemoryBody, onOpen: () => open("monitor") },
+  system: { name: "Live Usage", group: "Live Usage", Body: SystemBody, onOpen: () => open("monitor") },
+  cpu: { name: "CPU", group: "Live Usage", Body: CpuBody, onOpen: () => open("monitor") },
+  network: { name: "Network", group: "Live Usage", Body: NetworkBody, onOpen: () => open("monitor") },
+  gpu: { name: "GPU", group: "Live Usage", Body: GpuBody, onOpen: () => open("monitor") },
+  recents: { name: "Recents", group: "Files", Body: RecentsBody, onOpen: () => open("files") },
+  folders: { name: "Folders", group: "Files", Body: FoldersBody },
+  machines: { name: "Machines", group: "Machines", Body: MachinesBody, onOpen: () => open("monitor", { host: "p620" }) },
+  clock: { name: "Clock", group: "Time & weather", Body: ClockBody },
+  weather: { name: "Weather", group: "Time & weather", Body: WeatherBody },
+  apps: { name: "Apps", group: "space", Body: AppsBody },
+  notifications: { name: "Notifications", group: "space", Body: NotificationsBody },
 };
+
+export function DesktopWidget({ id }: { id: string }) {
+  const def = WIDGETS[id];
+  if (!def) return null;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <motion.div whileHover={{ y: -2 }} transition={{ type: "spring", stiffness: 400, damping: 25 }} onClick={def.onOpen} className="cursor-default">
+        <LiquidGlass radius={24} bezel={22} refraction={1} frost={1.7} chroma={0.12} shadow={0.4} tint={[0.06, 0.08, 0.14, 0.22]} className="h-[150px] w-[270px] overflow-hidden p-5">
+          <def.Body />
+        </LiquidGlass>
+      </motion.div>
+      <span className="text-[12px] text-ink/85 [text-shadow:0_1px_4px_rgb(0_0_0/.6)]">{def.name}</span>
+    </div>
+  );
+}
+
+export function PreviewWidget({ id, selected, onClick }: { id: string; selected: boolean; onClick: () => void }) {
+  const def = WIDGETS[id];
+  return (
+    <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onClick()} className="group relative cursor-pointer text-left">
+      <div
+        className={`pointer-events-none h-[150px] w-[270px] overflow-hidden rounded-[24px] bg-white/[0.06] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.1),inset_0_0_0_1px_rgb(255_255_255/.06)] transition ${selected ? "ring-2 ring-accent" : "group-hover:bg-white/[0.09]"}`}
+      >
+        <def.Body />
+      </div>
+      {selected && (
+        <span className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-white shadow-lg">
+          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5">
+            <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      )}
+      <div className="mt-2 text-center text-[12px] text-ink-dim">{def.name}</div>
+    </div>
+  );
+}
