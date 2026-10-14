@@ -17,3 +17,17 @@ declare module "@novnc/novnc" {
     blur(): void;
   }
 }
+
+declare module "novnc-core/input/keyboard.js" {
+  export default class Keyboard {
+    constructor(target: HTMLElement);
+    onkeyevent: (keysym: number, code: string, down: boolean) => void;
+    grab(): void;
+    ungrab(): void;
+  }
+}
+
+declare module "novnc-core/input/xtscancodes.js" {
+  const codes: Record<string, number>;
+  export default codes;
+}

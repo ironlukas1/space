@@ -180,16 +180,13 @@ export function Window({
         animate={controls}
         exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
         onPointerDownCapture={() => focus(win.id)}
-        className="fixed flex flex-col overflow-hidden rounded-[22px]"
+        className="win-surface fixed flex flex-col overflow-hidden rounded-[22px]"
         style={{
           left: rect.x,
           top: rect.y,
           width: rect.w,
           height: rect.h,
           zIndex: win.z,
-          background: "var(--window-bg)",
-          backdropFilter: "blur(40px) saturate(1.5)",
-          WebkitBackdropFilter: "blur(40px) saturate(1.5)",
           boxShadow: focused
             ? "0 40px 100px -24px rgb(0 0 0 / .8), 0 12px 30px -12px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .13), inset 0 1px 0 rgb(255 255 255 / .14)"
             : "0 20px 50px -20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .08), inset 0 1px 0 rgb(255 255 255 / .06)",
@@ -213,7 +210,7 @@ export function Window({
             <TrafficLight color="#ff5f57" label="Close" glyph="×" onClick={() => close(win.id)} dim={!focused} />
           </div>
         </div>
-        <div className="relative min-h-0 flex-1">{children}</div>
+        <div data-win-content className="relative min-h-0 flex-1">{children}</div>
         {win.mode === "normal" &&
           EDGES.map(({ edge, className, cursor }) => (
             <div key={edge} onPointerDown={(e) => startResize(edge, e)} className={`absolute ${className}`} style={{ cursor, zIndex: 5 }} />

@@ -27,6 +27,7 @@ import { syncTraefik } from "./traefik";
 import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, screenshot, snapshotAction, snapshots, updateVm, vmAction, vmLogin, vmsAvailable } from "./vms";
 import { catalogView } from "./vm-catalog";
 import { vncSocket } from "./vnc";
+import { streamSocket } from "./stream";
 import {
   clearNotifications,
   expectStop,
@@ -56,6 +57,7 @@ app.route("/api/auth", auth);
 app.get("/api/health", (c) => c.json({ ok: true }));
 app.get("/api/terminal", terminalSocket);
 app.get("/api/vms/:name/vnc", vncSocket);
+app.get("/api/vms/:name/stream", streamSocket);
 app.get("/__space_auth", bridgeLanding);
 
 function hookToken(): string {
@@ -436,6 +438,13 @@ api.get("/system/overview", async (c) => {
 app.route("/api", api);
 
 if (existsSync(config.webDist)) {
+  app.use("*", async (c, next) => {
+    await next();
+    if (c.res.status !== 200 || c.req.path.startsWith("/api/")) return;
+    if (c.req.path.startsWith("/assets/")) c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
+    else if (c.res.headers.get("content-type")?.startsWith("text/html")) c.res.headers.set("cache-control", "no-cache");
+    else c.res.headers.set("cache-control", "public, max-age=86400");
+  });
   app.use("/*", serveStatic({ root: config.webDist }));
   app.get("*", serveStatic({ path: join(config.webDist, "index.html") }));
 }

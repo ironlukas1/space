@@ -76,6 +76,12 @@ textarea,
     box-shadow: none;
   }
 
+  .win-surface {
+    background: var(--window-bg);
+    backdrop-filter: blur(40px) saturate(1.5);
+    -webkit-backdrop-filter: blur(40px) saturate(1.5);
+  }
+
   .glass-menu {
     background: linear-gradient(160deg, rgb(70 78 110 / 0.34), rgb(22 25 40 / 0.46));
     backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
@@ -167,4 +173,27 @@ textarea,
   .no-scrollbar {
     scrollbar-width: none;
   }
+}
+
+html[data-glass="lowpower"] {
+  --window-bg: rgb(17 19 31);
+  --panel-bg: rgb(20 23 36);
+  --glass-tint: rgb(28 32 48 / 0.9);
+}
+
+html[data-glass="lowpower"] :is(.glass, .glass-surface, .glass-menu, .win-surface, .spot-backdrop, [class*="backdrop-blur"]) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-glass="lowpower"] .glass-surface {
+  background: rgb(24 28 44 / 0.9);
+}
+
+html[data-glass="lowpower"] .glass-menu {
+  background: rgb(30 34 52 / 0.97);
+}
+
+html[data-glass="lowpower"] .spot-backdrop {
+  background: rgb(4 6 14 / 0.7);
 }

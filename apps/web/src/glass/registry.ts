@@ -81,8 +81,10 @@ export function clipElement(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
+const windows = document.getElementsByClassName("win-surface") as HTMLCollectionOf<HTMLElement>;
+
 export function coveredByWindow(rect: DOMRect): boolean {
-  for (const win of document.querySelectorAll<HTMLElement>("[data-win-id]")) {
+  for (const win of windows) {
     if (win.style.visibility === "hidden" || win.dataset.minimized === "1") continue;
     if (intersects(rect, win.getBoundingClientRect())) return true;
   }

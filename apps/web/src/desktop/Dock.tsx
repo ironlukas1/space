@@ -113,12 +113,22 @@ function DockIcon({
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const reduceMotion = usePrefs((p) => p.reduceMotion);
+  const center = useRef<number | null>(null);
   const distance = useTransform(mouseX, (v) => {
-    const b = ref.current?.getBoundingClientRect();
-    return b ? v - b.x - b.width / 2 : Infinity;
+    if (!Number.isFinite(v)) {
+      center.current = null;
+      return Infinity;
+    }
+    if (center.current === null) {
+      const b = ref.current?.getBoundingClientRect();
+      if (!b) return Infinity;
+      center.current = b.x + b.width / 2;
+    }
+    return v - center.current;
   });
   const target = useTransform(distance, [-170, 0, 170], [BASE, reduceMotion ? BASE : MAX, BASE]);
   const size = useSpring(target, { mass: 0.1, stiffness: 190, damping: 14 });
+  const scale = useTransform(size, (v) => v / MAX);
   const bounce = useAnimationControls();
   const [hover, setHover] = useState(false);
 
@@ -137,7 +147,7 @@ function DockIcon({
     if (!dockKey) return;
     const onLaunch = (e: Event) => {
       if ((e as CustomEvent).detail === dockKey && !reduceMotion)
-        bounce.start({ y: [0, -22, 0, -9, 0], transition: { duration: 0.75, ease: "easeOut" } });
+        bounce.start({ y: [0, -33, 0, -13, 0], transition: { duration: 0.75, ease: "easeOut" } });
     };
     addEventListener("space:launch", onLaunch);
     return () => removeEventListener("space:launch", onLaunch);
@@ -168,11 +178,16 @@ function DockIcon({
           </div>
         )}
       </AnimatePresence>
-      <motion.div animate={bounce} className="h-full w-full" style={{ opacity: dim ? 0.55 : 1, filter: dim ? "grayscale(.6)" : undefined }}>
-        <div className="relative h-full w-full">
-          <span className="pointer-events-none absolute inset-x-[10%] -bottom-[10%] h-[30%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(0_0_0/.45),transparent)]" />
-          <div className="relative h-full w-full">{icon}</div>
-        </div>
+      <motion.div
+        className="pointer-events-none absolute bottom-0 left-1/2"
+        style={{ width: MAX, height: MAX, marginLeft: -MAX / 2, scale, originY: 1, willChange: "transform" }}
+      >
+        <motion.div animate={bounce} className="h-full w-full" style={{ opacity: dim ? 0.55 : 1, filter: dim ? "grayscale(.6)" : undefined }}>
+          <div className="relative h-full w-full">
+            <span className="pointer-events-none absolute inset-x-[10%] -bottom-[10%] h-[30%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(0_0_0/.45),transparent)]" />
+            <div className="relative h-full w-full">{icon}</div>
+          </div>
+        </motion.div>
       </motion.div>
       {running && <span className="absolute -bottom-[7px] h-[4px] w-[4px] rounded-full bg-white/85 shadow-[0_0_6px_rgb(255_255_255/0.8)]" />}
     </motion.button>

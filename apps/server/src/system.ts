@@ -1,4 +1,6 @@
-import { readFileSync, readdirSync, statSync, statfsSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statfsSync, existsSync } from "node:fs";
+import { stat, statfs } from "node:fs/promises";
+import { swr } from "./swr";
 import { hostname } from "node:os";
 import { config, hostCommand } from "./config";
 
@@ -159,10 +161,9 @@ export type Gpu = {
   error?: string;
 };
 
-let gpuCache: { ts: number; gpus: Gpu[] } = { ts: 0, gpus: [] };
+export const gpus = swr(readGpus, 2000);
 
-export async function gpus(): Promise<Gpu[]> {
-  if (Date.now() - gpuCache.ts < 3000) return gpuCache.gpus;
+async function readGpus(): Promise<Gpu[]> {
   const out: Gpu[] = [];
   for (const card of existsSync("/sys/class/drm") ? readdirSync("/sys/class/drm") : []) {
     if (!/^card\d+$/.test(card)) continue;
@@ -223,16 +224,28 @@ export async function gpus(): Promise<Gpu[]> {
       });
     }
   } catch {}
-  gpuCache = { ts: Date.now(), gpus: out };
   return out;
 }
 
-export function storage() {
-  const seen = new Map<number, { roots: string[]; total: number; used: number; free: number }>();
+function within<T>(p: Promise<T>, ms: number) {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("timeout")), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
+type Volume = { roots: string[]; total: number; used: number; free: number };
+let volumes: Volume[] = [];
+
+async function readStorage() {
+  const seen = new Map<number, Volume>();
   for (const root of config.roots) {
     try {
-      const dev = statSync(root.path).dev;
-      const fs = statfsSync(root.path);
+      const [st, fs] = await within(Promise.all([stat(root.path), statfs(root.path)]), 3000);
+      const dev = st.dev;
       const total = fs.blocks * fs.bsize;
       const free = fs.bavail * fs.bsize;
       const entry = seen.get(dev) ?? { roots: [], total, free, used: total - fs.bfree * fs.bsize };
@@ -243,9 +256,15 @@ export function storage() {
   if (!seen.size) {
     const fs = statfsSync("/");
     const total = fs.blocks * fs.bsize;
-    return [{ roots: ["System"], total, free: fs.bavail * fs.bsize, used: total - fs.bfree * fs.bsize }];
-  }
-  return [...seen.values()];
+    volumes = [{ roots: ["System"], total, free: fs.bavail * fs.bsize, used: total - fs.bfree * fs.bsize }];
+  } else volumes = [...seen.values()];
+}
+
+readStorage();
+setInterval(readStorage, 10_000);
+
+export function storage() {
+  return volumes;
 }
 
 export function systemInfo() {

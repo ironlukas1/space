@@ -54,13 +54,25 @@ function Appearance() {
   return (
     <>
       <Section title="Glass">
-        <Row label="Glass style" hint="Liquid renders real refraction of the wallpaper (Chrome, Edge and Firefox). Frosted is a plain blur.">
+        <Row label="Glass style" hint="Liquid renders real refraction of the wallpaper. Frosted is a plain blur. Low power drops blur and stops the wallpaper animation, for slow GPUs and battery.">
           <Segmented
             value={prefs.glass}
             onChange={(glass) => prefs.set({ glass })}
             options={[
               { value: "liquid", label: "Liquid" },
               { value: "frosted", label: "Frosted" },
+              { value: "lowpower", label: "Low power" },
+            ]}
+          />
+        </Row>
+        <Row label="Pause the wallpaper" hint="Freezes the animated wallpaper so open apps get the GPU. A VM console in front always pauses it.">
+          <Segmented
+            value={prefs.wallpaperPause}
+            onChange={(wallpaperPause) => prefs.set({ wallpaperPause })}
+            options={[
+              { value: "windows", label: "With any window" },
+              { value: "maximized", label: "When maximized" },
+              { value: "never", label: "Never" },
             ]}
           />
         </Row>

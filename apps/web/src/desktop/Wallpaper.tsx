@@ -39,6 +39,7 @@ export function Wallpaper({ id, paused }: { id: WallpaperId; paused: boolean }) 
       const r = new SceneRenderer(canvas.current!);
       r.setScene(wp.scene);
       r.setImage(image);
+      r.setMode(usePrefs.getState().glass);
       r.start();
       renderer.current = r;
     } catch (err) {
@@ -55,9 +56,8 @@ export function Wallpaper({ id, paused }: { id: WallpaperId; paused: boolean }) 
   useEffect(() => renderer.current?.setImage(image), [image]);
   useEffect(() => renderer.current?.setPaused(paused), [paused]);
   useEffect(() => {
-    if (!renderer.current) return;
-    if (glassPref === "frosted") document.documentElement.dataset.glass = "frosted";
-    else document.documentElement.dataset.glass = "liquid";
+    if (renderer.current) renderer.current.setMode(glassPref);
+    else document.documentElement.dataset.glass = glassPref === "liquid" ? "frosted" : glassPref;
   }, [glassPref, failed]);
 
   return (

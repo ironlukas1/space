@@ -1,13 +1,15 @@
 import RFB from "@novnc/novnc";
-import { Camera, ClipboardPaste, Disc, Expand, Eye, KeyRound, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, Trash2, Zap } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Camera, ClipboardPaste, Disc, Expand, Eye, KeyRound, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, SlidersHorizontal, Trash2, Zap } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { api } from "../../lib/api";
 import { bytes } from "../../lib/format";
 import { useNotify } from "../../lib/notify";
+import { usePrefs, type VmStreamPrefs } from "../../lib/prefs";
 import { useWm } from "../../wm/store";
 import type { BuiltinProps } from "../registry";
-import { Button, Row, Section, Toggle } from "../ui";
+import { Button, Row, Section, Segmented, Toggle } from "../ui";
 import { RetroComputer } from "./Retro";
+import { Stream, type ConsoleHandle, type ConsoleStatus, type StreamStats } from "./Stream";
 import { osStyle, STATE_LABEL, vmAction, type HostCap, type Vm } from "./types";
 
 export default function VmConsole({ props, winId }: BuiltinProps) {
@@ -43,28 +45,41 @@ export default function VmConsole({ props, winId }: BuiltinProps) {
   return live ? <Live vm={vm} act={act} /> : <Stopped vm={vm} act={act} winId={winId} />;
 }
 
-function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => void }) {
-  const box = useRef<HTMLDivElement>(null);
+function NoVnc({ name, onStatus, ref }: { name: string; onStatus: (s: ConsoleStatus) => void; ref?: Ref<ConsoleHandle> }) {
   const screen = useRef<HTMLDivElement>(null);
   const rfb = useRef<RFB | null>(null);
-  const [status, setStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [attempt, setAttempt] = useState(0);
+  const status = useRef(onStatus);
+  status.current = onStatus;
+
+  useImperativeHandle(ref, () => ({
+    cad: () => rfb.current?.sendCtrlAltDel(),
+    type: (text: string) => {
+      if (!rfb.current) return;
+      rfb.current.clipboardPasteFrom(text);
+      for (const ch of text) {
+        const code = ch.codePointAt(0)!;
+        rfb.current.sendKey(ch === "\n" ? 0xff0d : code < 0x100 ? code : 0x01000000 + code, null);
+      }
+    },
+    focus: () => rfb.current?.focus(),
+  }));
 
   useEffect(() => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const r = new RFB(screen.current!, `${proto}://${location.host}/api/vms/${encodeURIComponent(vm.name)}/vnc`);
+    const r = new RFB(screen.current!, `${proto}://${location.host}/api/vms/${encodeURIComponent(name)}/vnc`);
     r.scaleViewport = true;
     r.resizeSession = false;
     r.background = "#000";
     r.qualityLevel = 7;
     rfb.current = r;
-    setStatus("connecting");
+    status.current("connecting");
     const onConnect = () => {
-      setStatus("connected");
+      status.current("connected");
       r.focus();
     };
     const onDisconnect = () => {
-      setStatus("disconnected");
+      status.current("disconnected");
       setTimeout(() => setAttempt((a) => a + 1), 2500);
     };
     r.addEventListener("connect", onConnect);
@@ -77,34 +92,112 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
       } catch {}
       rfb.current = null;
     };
-  }, [vm.name, attempt]);
+  }, [name, attempt]);
+
+  return <div ref={screen} className="absolute inset-0" />;
+}
+
+const QUALITY = [
+  { value: "6000", label: "6 Mb/s" },
+  { value: "12000", label: "12" },
+  { value: "25000", label: "25" },
+  { value: "50000", label: "50" },
+];
+
+function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const handle = useRef<ConsoleHandle>(null);
+  const prefs = usePrefs((p) => p.vmStream);
+  const setPrefs = usePrefs((p) => p.set);
+  const [status, setStatus] = useState<ConsoleStatus>("connecting");
+  const [stats, setStats] = useState<StreamStats | null>(null);
+  const [panel, setPanel] = useState(false);
+  const update = (patch: Partial<VmStreamPrefs>) => setPrefs({ vmStream: { ...prefs, ...patch } });
 
   const paste = async () => {
     const text = await navigator.clipboard.readText().catch(() => prompt("Text to type into the VM") ?? "");
-    if (!text || !rfb.current) return;
-    rfb.current.clipboardPasteFrom(text);
-    for (const ch of text) {
-      const code = ch.codePointAt(0)!;
-      const keysym = ch === "\n" ? 0xff0d : code < 0x100 ? code : 0x01000000 + code;
-      rfb.current.sendKey(keysym, null);
-    }
+    if (text) handle.current?.type(text);
+    handle.current?.focus();
+  };
+
+  const fullscreen = async () => {
+    await box.current?.requestFullscreen().catch(() => {});
+    (navigator as Navigator & { keyboard?: { lock?: () => Promise<void> } }).keyboard?.lock?.().catch(() => {});
+    handle.current?.focus();
   };
 
   return (
     <div ref={box} data-vm-console className="absolute inset-0 flex bg-black">
       <div className="relative min-w-0 flex-1">
-        <div ref={screen} className="absolute inset-0" />
+        {prefs.engine === "vnc" ? (
+          <NoVnc ref={handle} name={vm.name} onStatus={setStatus} />
+        ) : (
+          <Stream ref={handle} name={vm.name} codec={prefs.codec} kbps={prefs.kbps} onStatus={setStatus} onStats={setStats} />
+        )}
         {status !== "connected" && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="rounded-full bg-black/60 px-4 py-2 text-[13px] text-ink-dim backdrop-blur">{status === "connecting" ? "Connecting to the console…" : "Console disconnected, retrying…"}</div>
           </div>
         )}
+        {prefs.stats && prefs.engine === "video" && stats && (
+          <div className="pointer-events-none absolute top-3 left-3 rounded-[10px] bg-black/65 px-2.5 py-1.5 font-mono text-[11px] leading-[1.5] text-white/85 tabular-nums">
+            <div>
+              {stats.codec} · {stats.transport === "webrtc" ? "WebRTC" : "WebSocket"} {stats.path && `· ${stats.path}`}
+            </div>
+            <div>
+              {stats.fps} fps · {(stats.kbps / 1000).toFixed(1)} Mb/s{stats.rtt != null && ` · ${stats.rtt} ms RTT`}
+              {stats.latency != null && ` · ${stats.latency} ms buffer`}
+            </div>
+            <div className="text-white/55">
+              {stats.encoder || "encoder…"} → {stats.decoder || "browser decoder"}
+              {stats.hardware != null && (stats.hardware ? " (hardware)" : " (software)")}
+            </div>
+          </div>
+        )}
+        {panel && (
+          <div className="glass-menu absolute top-3 right-3 z-10 w-[300px] rounded-[18px] p-3.5 text-[12.5px]" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="mb-1.5 text-ink-dim">Display</div>
+            <Segmented
+              value={prefs.engine}
+              onChange={(engine) => update({ engine })}
+              options={[
+                { value: "video", label: "Video stream" },
+                { value: "vnc", label: "Classic VNC" },
+              ]}
+            />
+            {prefs.engine === "video" && (
+              <>
+                <div className="mt-3 mb-1.5 text-ink-dim">Codec</div>
+                <Segmented
+                  value={prefs.codec}
+                  onChange={(codec) => update({ codec })}
+                  options={[
+                    { value: "auto", label: "Auto" },
+                    { value: "h264", label: "H.264" },
+                    { value: "h265", label: "H.265" },
+                    { value: "av1", label: "AV1" },
+                    { value: "vp9", label: "VP9" },
+                  ]}
+                />
+                <div className="mt-3 mb-1.5 text-ink-dim">Bitrate</div>
+                <Segmented value={String(prefs.kbps)} onChange={(v) => update({ kbps: Number(v) })} options={QUALITY} />
+                <label className="mt-3 flex items-center justify-between text-ink-dim">
+                  Show stats
+                  <Toggle checked={prefs.stats} onChange={(v) => update({ stats: v })} />
+                </label>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <div className="flex w-[56px] shrink-0 flex-col items-center gap-1.5 bg-[#0d0f18] py-3 shadow-[inset_1px_0_0_rgb(255_255_255/.06)]">
-        <RailButton title="Fullscreen" onClick={() => box.current?.requestFullscreen()}>
+        <RailButton title="Fullscreen" onClick={fullscreen}>
           <Expand size={17} />
         </RailButton>
-        <RailButton title="Send Ctrl+Alt+Del" onClick={() => rfb.current?.sendCtrlAltDel()}>
+        <RailButton title="Display settings" onClick={() => setPanel((v) => !v)}>
+          <SlidersHorizontal size={17} />
+        </RailButton>
+        <RailButton title="Send Ctrl+Alt+Del" onClick={() => handle.current?.cad()}>
           <Keyboard size={17} />
         </RailButton>
         <RailButton title="Type clipboard text" onClick={paste}>
@@ -115,9 +208,8 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
             title={`Type ${vm.login.user}'s password`}
             onClick={async () => {
               const l = await api.get<{ user: string; password: string } | null>(`/vms/${vm.name}/login`);
-              if (!l || !rfb.current) return;
-              for (const ch of l.password) rfb.current.sendKey(ch.codePointAt(0)!, null);
-              rfb.current.focus();
+              if (l) handle.current?.type(l.password);
+              handle.current?.focus();
             }}
           >
             <KeyRound size={17} />

@@ -2,6 +2,7 @@ import { clipElement, coveredByWindow, effectiveOpacity, glassEntries, glassStat
 import { GLASS_FRAG, IMAGE_FRAG, MAX_GLASS, QUAD_VERT, SCENE_FRAG } from "./shaders";
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
+export type GlassMode = "liquid" | "frosted" | "lowpower";
 
 function compile(gl: WebGL2RenderingContext, vert: string, frag: string, names: string[]) {
   const make = (type: number, src: string) => {
@@ -47,6 +48,11 @@ export class SceneRenderer {
   private lastFrame = 0;
   private focus = 0;
   private lastTick = 0;
+  private mode: GlassMode = "liquid";
+  private activeUntil = 0;
+  private sceneDirty = true;
+  private glass_ = { count: 0, sig: "" };
+  private observer: MutationObserver;
   private arrays = {
     rect: new Float32Array(MAX_GLASS * 4),
     shape: new Float32Array(MAX_GLASS * 4),
@@ -58,9 +64,17 @@ export class SceneRenderer {
   private onMove = (e: PointerEvent) => {
     this.mouse.tx = e.clientX / innerWidth - 0.5;
     this.mouse.ty = 0.5 - e.clientY / innerHeight;
+    if (!(e.target as Element | null)?.closest?.("[data-vm-console]")) this.wake();
   };
   private onResize = () => {
     this.dirty = true;
+    this.wake();
+  };
+  private onActivity = () => this.wake();
+  private onTransition = () => this.wake(700);
+  private loop = (now: number) => {
+    this.raf = 0;
+    if (this.frame(now)) this.raf = requestAnimationFrame(this.loop);
   };
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -77,21 +91,38 @@ export class SceneRenderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.tex = gl.createTexture()!;
     this.fbo = gl.createFramebuffer()!;
-    addEventListener("pointermove", this.onMove);
+    addEventListener("pointermove", this.onMove, { passive: true });
     addEventListener("resize", this.onResize);
+    for (const ev of ["pointerdown", "pointerup", "wheel", "keydown"]) addEventListener(ev, this.onActivity, { passive: true });
+    document.addEventListener("visibilitychange", this.onActivity);
+    document.addEventListener("transitionrun", this.onTransition, { passive: true });
+    this.observer = new MutationObserver((records) => {
+      if (records.some((r) => !(r.target as Element).closest?.("[data-win-content]"))) this.wake(700);
+    });
+    this.observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  wake(ms = 1200) {
+    this.activeUntil = Math.max(this.activeUntil, performance.now() + ms);
+    if (!this.raf) this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private redraw() {
+    this.sceneDirty = true;
+    this.wake();
   }
 
   setScene(id: number) {
     if (this.sceneId !== id) {
       this.sceneId = id;
-      this.lastScene = 0;
+      this.redraw();
     }
   }
 
   setImage(url: string | null) {
     this.imageUrl = url;
     if (!url) {
-      this.lastScene = 0;
+      this.redraw();
       return;
     }
     if (this.image?.url === url) return;
@@ -113,35 +144,47 @@ export class SceneRenderer {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         if (this.image) gl.deleteTexture(this.image.tex);
         this.image = { tex, w: img.naturalWidth, h: img.naturalHeight, url };
-        this.lastScene = 0;
+        this.redraw();
       })
       .catch(() => {
         if (this.imageUrl === url) {
           this.imageUrl = null;
-          this.lastScene = 0;
+          this.redraw();
         }
         this.onImageError?.(url);
       });
   }
 
   setPaused(paused: boolean) {
+    if (this.paused === paused) return;
     this.paused = paused;
+    this.wake();
+  }
+
+  setMode(mode: GlassMode) {
+    document.documentElement.dataset.glass = mode;
+    if (this.mode === mode) return;
+    this.mode = mode;
+    if (mode !== "liquid") for (const e of glassEntries()) delete e.el.dataset.glassFallback;
+    this.dirty = true;
+    this.wake();
   }
 
   start() {
     setGlassActive(true);
-    document.documentElement.dataset.glass = "liquid";
-    const loop = (now: number) => {
-      this.raf = requestAnimationFrame(loop);
-      this.frame(now);
-    };
-    this.raf = requestAnimationFrame(loop);
+    document.documentElement.dataset.glass = this.mode;
+    this.wake();
   }
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.observer.disconnect();
     removeEventListener("pointermove", this.onMove);
     removeEventListener("resize", this.onResize);
+    for (const ev of ["pointerdown", "pointerup", "wheel", "keydown"]) removeEventListener(ev, this.onActivity);
+    document.removeEventListener("visibilitychange", this.onActivity);
+    document.removeEventListener("transitionrun", this.onTransition);
     setGlassActive(false);
     delete document.documentElement.dataset.glass;
     for (const e of glassEntries()) delete e.el.dataset.glassFallback;
@@ -149,7 +192,7 @@ export class SceneRenderer {
 
   private resize() {
     const gl = this.gl;
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const dpr = this.mode === "lowpower" ? 1 : Math.min(devicePixelRatio || 1, 1.5);
     const w = innerWidth;
     const h = innerHeight;
     this.css = { w, h, dpr };
@@ -174,7 +217,7 @@ export class SceneRenderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.texSize = { w: tw, h: th };
     }
-    this.lastScene = 0;
+    this.sceneDirty = true;
     this.dirty = false;
   }
 
@@ -210,29 +253,38 @@ export class SceneRenderer {
     return { count, sig };
   }
 
-  private frame(now: number) {
-    if (document.hidden) return;
+  private frame(now: number): boolean {
+    if (document.hidden) return false;
     const gl = this.gl;
     if (this.dirty || this.canvas.width !== Math.round(innerWidth * this.css.dpr)) this.resize();
 
     const tick = this.lastTick ? Math.min(now - this.lastTick, 100) : 16;
     this.lastTick = now;
     const focusTarget = glassState.focus;
-    if (Math.abs(focusTarget - this.focus) > 0.002) this.focus += (focusTarget - this.focus) * (1 - Math.exp(-tick / 70));
+    const focusMoving = Math.abs(focusTarget - this.focus) > 0.002;
+    if (focusMoving) this.focus += (focusTarget - this.focus) * (1 - Math.exp(-tick / 70));
     else this.focus = focusTarget;
 
-    const sceneInterval = this.paused ? 1000 : 1000 / 30;
-    const renderScene = now - this.lastScene >= sceneInterval;
-    const shooting = !this.paused && !this.imageUrl && this.sceneId !== 2 && (this.time / 9) % 1 < 0.125;
-    const { count, sig } = this.collectGlass();
+    const still = this.paused || this.mode === "lowpower";
+    const animating = !still && !this.imageUrl;
+    const easing = !still && Math.abs(this.mouse.tx - this.mouse.x) + Math.abs(this.mouse.ty - this.mouse.y) > 0.001;
+    const renderScene = this.sceneDirty || ((animating || easing) && now - this.lastScene >= 1000 / 30);
+    const shooting = animating && this.sceneId !== 2 && (this.time / 9) % 1 < 0.125;
+    if (now < this.activeUntil || focusMoving || this.sceneDirty) {
+      const g = this.collectGlass();
+      if (g.sig !== this.glass_.sig) this.activeUntil = Math.max(this.activeUntil, now + 250);
+      this.glass_ = g;
+    }
+    const { count, sig } = this.glass_;
+    const keepGoing = animating || easing || focusMoving || now < this.activeUntil;
     const fullSig = `${sig}|${this.focus.toFixed(3)}`;
-    if (!renderScene && !shooting && fullSig === this.lastSig) return;
+    if (!renderScene && !shooting && fullSig === this.lastSig) return keepGoing;
     this.lastSig = fullSig;
 
     if (renderScene) {
       const gap = this.lastFrame ? now - this.lastFrame : 0;
       this.lastFrame = now;
-      if (!this.paused && gap > 55 && gap < 1000) this.slowFrames++;
+      if (animating && gap > 55 && gap < 1000) this.slowFrames++;
       else if (gap && gap < 40) this.slowFrames = Math.max(0, this.slowFrames - 1);
       if (this.slowFrames > 45 && this.quality > 0.45) {
         this.quality = Math.max(0.45, this.quality - 0.15);
@@ -242,7 +294,8 @@ export class SceneRenderer {
       }
       const dt = this.lastScene ? Math.min(now - this.lastScene, 100) : 16;
       this.lastScene = now;
-      if (!this.paused) this.time += dt / 1000;
+      if (animating) this.time += dt / 1000;
+      this.sceneDirty = false;
       this.mouse.x += (this.mouse.tx - this.mouse.x) * 0.08;
       this.mouse.y += (this.mouse.ty - this.mouse.y) * 0.08;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -284,8 +337,9 @@ export class SceneRenderer {
     gl.uniform4fv(u.uFx2, this.arrays.fx2);
     gl.uniform4fv(u.uClip, this.arrays.clip);
     gl.uniform1f(u.uFocus, this.focus);
-    gl.uniform1f(u.uTime, this.time + (this.paused ? 0 : Math.min(now - this.lastScene, 100) / 1000));
+    gl.uniform1f(u.uTime, this.time + (animating ? Math.min(now - this.lastScene, 100) / 1000 : 0));
     gl.uniform1i(u.uStars, this.imageUrl || this.sceneId === 2 ? 0 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return keepGoing;
   }
 }

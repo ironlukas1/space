@@ -1,3 +1,4 @@
+import { swr } from "./swr";
 import { connect } from "node:net";
 import { entityStates, haAction, haConfig } from "./ha";
 import { hosts, overview } from "./hosts";
@@ -33,7 +34,9 @@ async function reachable(m: Machine) {
   return hit ?? null;
 }
 
-export async function machines() {
+export const machines = swr(readMachines, 4000);
+
+async function readMachines() {
   const agentIds = new Set(hosts().map((h) => h.id));
   const ha = haConfig();
   const switches = ha.token
@@ -75,4 +78,5 @@ export async function machinePower(id: string, on: boolean) {
   const m = MACHINES.find((x) => x.id === id);
   if (!m?.haSwitch) throw new Error("this machine can't be powered from space");
   await haAction(m.haSwitch, on ? "turn_on" : "turn_off");
+  machines.invalidate();
 }

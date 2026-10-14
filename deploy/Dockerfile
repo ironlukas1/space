@@ -8,16 +8,24 @@ COPY apps apps
 COPY catalog catalog
 RUN cd apps/web && bunx vite build
 
+FROM golang:1.27-trixie AS streamer
+WORKDIR /src
+COPY apps/streamer/go.mod apps/streamer/go.sum ./
+RUN go mod download
+COPY apps/streamer ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/space-stream .
+
 FROM docker:29-cli AS dockercli
 
 FROM oven/bun:1.3
 ARG SPACE_VERSION=dev
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends zip ca-certificates util-linux ffmpeg poppler-utils \
+  && apt-get install -y --no-install-recommends zip ca-certificates util-linux ffmpeg poppler-utils intel-media-va-driver \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 WORKDIR /app
+COPY --from=streamer /out/space-stream /app/bin/space-stream
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/apps/server apps/server
 COPY --from=build /app/apps/web/dist apps/web/dist

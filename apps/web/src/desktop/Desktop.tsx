@@ -31,7 +31,8 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
   const all = useAllApps();
   const showMenu = useMenu((s) => s.show);
   const refresh = useApps((s) => s.refresh);
-  const covered = useWm((s) => s.wins.some((w) => !w.minimized && w.mode === "max"));
+  const pauseWhen = usePrefs((p) => p.wallpaperPause);
+  const covered = useWm((s) => s.wins.some((w) => !w.minimized && (pauseWhen === "windows" || w.mode === "max")) && pauseWhen !== "never");
   const vmFocused = useWm((s) => !!s.wins.find((w) => w.id === s.focused && !w.minimized)?.key.startsWith("vm:"));
   const unread = useNotify((s) => s.items.filter((n) => !n.read).length);
   const [launchpad, setLaunchpad] = useState(false);
