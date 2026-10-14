@@ -4,7 +4,7 @@ import { FilesIcon, LaunchpadIcon, MachinesIcon, MonitorIcon, SettingsIcon, Stor
 
 export type IconApp = "files" | "monitor" | "terminal" | "machines" | "settings" | "launchpad" | "store" | "vm";
 
-export const ICON_APPS: IconApp[] = ["files", "monitor", "terminal", "machines", "settings", "launchpad"];
+export const ICON_APPS: IconApp[] = ["files", "monitor", "terminal", "machines", "vm", "settings", "launchpad"];
 
 export const ICON_PACKS: { id: string; name: string; hint: string }[] = [
   { id: "default", name: "Original", hint: "The colourful set space ships with" },

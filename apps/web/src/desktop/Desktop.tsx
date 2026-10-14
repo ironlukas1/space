@@ -48,7 +48,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
     useNotify.getState().load().catch(() => {});
     const disconnect = useNotify.getState().connect();
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !(document.activeElement as HTMLElement | null)?.closest?.("[data-vm-console]")) {
         e.preventDefault();
         setSpotlight((v) => !v);
       }

@@ -65,6 +65,15 @@ export const BUILTINS: AppDesc[] = [
     Component: lazy(() => import("./terminal/Terminal")),
   },
   {
+    key: "vms",
+    name: "Virtual Machines",
+    category: "space",
+    icon: <BuiltinIcon app="vm" />,
+    kind: "builtin",
+    size: { w: 1040, h: 680 },
+    Component: lazy(() => import("./vms/VMs")),
+  },
+  {
     key: "machines",
     name: "Machines",
     category: "space",
@@ -169,8 +178,20 @@ export function useAllApps(): AppDesc[] {
   return useMemo(() => allApps(apps, shortcuts ?? []), [apps, shortcuts]);
 }
 
+export const VM_CONSOLE: AppDesc = {
+  key: "vm",
+  name: "VM",
+  category: "space",
+  icon: <BuiltinIcon app="vm" />,
+  kind: "builtin",
+  hidden: true,
+  size: { w: 1120, h: 720 },
+  Component: lazy(() => import("./vms/Console")),
+};
+
 export function findDesc(key: string, apps: AppView[]): AppDesc | undefined {
   if (key === "appinfo") return APP_INFO;
+  if (key.startsWith("vm:")) return { ...VM_CONSOLE, key, name: key.slice(3) };
   return allApps(apps).find((d) => d.key === key);
 }
 

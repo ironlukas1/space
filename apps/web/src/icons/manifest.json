@@ -27,5 +27,11 @@
   "nginx": "/icons/nginx.svg",
   "vaultwarden": "/icons/vaultwarden.svg",
   "opengist": "/icons/opengist.svg",
-  "epic-games": "/icons/epic-games.svg"
+  "epic-games": "/icons/epic-games.svg",
+  "ubuntu-linux": "/icons/ubuntu-linux.svg",
+  "debian-linux": "/icons/debian-linux.svg",
+  "fedora": "/icons/fedora.svg",
+  "windows-11": "/icons/windows-11.svg",
+  "linux": "/icons/linux.svg",
+  "qemu": "/icons/qemu.svg"
 }

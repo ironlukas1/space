@@ -24,6 +24,8 @@ import { allEntities, entityStates, haAction, haConfig, publicHaConfig, saveHaCo
 import { machinePower, machines } from "./machines";
 import { startThumbPruning } from "./thumbs";
 import { syncTraefik } from "./traefik";
+import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, PRESETS, screenshot, snapshotAction, snapshots, updateVm, vmAction, vmsAvailable } from "./vms";
+import { vncSocket } from "./vnc";
 import {
   clearNotifications,
   expectStop,
@@ -52,6 +54,7 @@ app.use("/api/*", csrfGuard);
 app.route("/api/auth", auth);
 app.get("/api/health", (c) => c.json({ ok: true }));
 app.get("/api/terminal", terminalSocket);
+app.get("/api/vms/:name/vnc", vncSocket);
 app.get("/__space_auth", bridgeLanding);
 
 function hookToken(): string {
@@ -315,6 +318,60 @@ api.post("/machines/:id/power", async (c) => {
   } catch (e) {
     return fail(c, e);
   }
+});
+
+const vmGuard = async <T,>(c: Context, fn: () => Promise<T>) => {
+  if (!vmsAvailable()) return c.json({ error: "VM storage isn't mounted" }, 503);
+  try {
+    return c.json((await fn()) ?? { ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+};
+
+api.get("/vms", (c) => vmGuard(c, listVms));
+api.get("/vms/host", (c) => vmGuard(c, hostCapacity));
+api.get("/vms/presets", (c) => c.json(PRESETS.map(({ resolve: _r, ...p }) => p)));
+api.post("/vms", async (c) => {
+  const body = await c.req.json();
+  return vmGuard(c, () => createVm(body));
+});
+api.post("/vms/:name/:action{start|shutdown|reboot|reset|destroy|suspend|resume|ctrl-alt-del}", (c) =>
+  vmGuard(c, async () => {
+    await vmAction(c.req.param("name"), c.req.param("action") as Parameters<typeof vmAction>[1]);
+    return { ok: true };
+  }),
+);
+api.patch("/vms/:name", async (c) => {
+  const body = await c.req.json();
+  return vmGuard(c, async () => {
+    await updateVm(c.req.param("name"), body);
+    return { ok: true };
+  });
+});
+api.delete("/vms/:name", (c) =>
+  vmGuard(c, async () => {
+    await deleteVm(c.req.param("name"), c.req.query("disks") === "1");
+    return { ok: true };
+  }),
+);
+api.post("/vms/:name/dismiss", (c) => {
+  dismissJob(c.req.param("name"));
+  return c.json({ ok: true });
+});
+api.get("/vms/:name/disk", (c) => vmGuard(c, () => diskSize(c.req.param("name"))));
+api.get("/vms/:name/snapshots", (c) => vmGuard(c, () => snapshots(c.req.param("name"))));
+api.post("/vms/:name/snapshots", async (c) => {
+  const { action, snapshot } = await c.req.json<{ action: "create" | "apply" | "delete"; snapshot: string }>();
+  return vmGuard(c, async () => {
+    await snapshotAction(c.req.param("name"), action, snapshot);
+    return { ok: true };
+  });
+});
+api.get("/vms/:name/screenshot", async (c) => {
+  const path = await screenshot(c.req.param("name"));
+  if (!path) return c.body(null, 404);
+  return new Response(Bun.file(path), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
 });
 
 api.route("/files", files);
