@@ -23,7 +23,7 @@ async function liveRouters(): Promise<Router[] | null> {
 }
 
 function build(routers: Router[]) {
-  const middlewares = {
+  const middlewares: Record<string, unknown> = {
     "space-embed": {
       headers: {
         customResponseHeaders: {
@@ -58,7 +58,14 @@ function build(routers: Router[]) {
       const original = routers.find((r) => r.rule === rule && !r.name.startsWith("space-") && !r.name.startsWith("sp-"));
       if (!original) continue;
       const svc = original.service.includes("@") ? original.service : `${original.service}@${original.provider}`;
-      const embed = (app.open ?? "iframe") === "iframe" ? ["space-embed"] : [];
+      let embedMw = "space-embed";
+      if (app.csp) {
+        embedMw = `space-embed-${app.id}`;
+        middlewares[embedMw] = {
+          headers: { customResponseHeaders: { "X-Frame-Options": "", "Content-Security-Policy": `${app.csp}; frame-ancestors ${config.publicOrigin}` } },
+        };
+      }
+      const embed = (app.open ?? "iframe") === "iframe" ? [embedMw] : [];
       out[`space-embed-${app.id}`] = {
         rule,
         entryPoints: ["websecure"],

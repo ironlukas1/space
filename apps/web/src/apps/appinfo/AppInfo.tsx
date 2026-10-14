@@ -82,7 +82,7 @@ function Overview({ id }: { id: string }) {
           </Button>
         )}
         {app.href && (
-          <Button onClick={() => window.open(app.href!, "_blank", "noopener")}>
+          <Button onClick={() => window.open(app.href!, "_blank", "noopener,noreferrer")}>
             <ExternalLink size={14} /> New tab
           </Button>
         )}
@@ -386,6 +386,7 @@ function Updates({ id }: { id: string }) {
       toast({ title: code === 0 ? `${app.name} is up to date` : `${app.name}: update failed`, level: code === 0 ? "success" : "error" });
       await check(true);
       refresh();
+      dispatchEvent(new CustomEvent("space:updated", { detail: id }));
     } catch (e) {
       toast({ title: `${app.name}: update failed`, body: (e as Error).message, level: "error" });
     } finally {

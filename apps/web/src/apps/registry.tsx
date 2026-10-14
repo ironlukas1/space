@@ -197,7 +197,7 @@ export function findDesc(key: string, apps: AppView[]): AppDesc | undefined {
 
 export function launch(desc: AppDesc, props?: Record<string, unknown>) {
   if (desc.kind === "tab" && desc.href) {
-    window.open(desc.href, "_blank", "noopener");
+    window.open(desc.href, "_blank", "noopener,noreferrer");
     return;
   }
   const finalProps = desc.app && !desc.href ? { id: desc.app.id, ...props } : props;

@@ -43,8 +43,8 @@ textarea,
 @layer components {
   .glass {
     background: var(--glass-tint);
-    backdrop-filter: blur(24px) saturate(1.6);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
     box-shadow:
       var(--glass-shadow),
       inset 0 1px 0 rgb(255 255 255 / 0.16),
@@ -57,8 +57,8 @@ textarea,
 
   .glass-surface {
     background: rgb(22 26 42 / 0.42);
-    backdrop-filter: blur(26px) saturate(1.7);
     -webkit-backdrop-filter: blur(26px) saturate(1.7);
+    backdrop-filter: blur(26px) saturate(1.7);
     box-shadow:
       var(--glass-shadow),
       inset 0 1px 0 rgb(255 255 255 / 0.18),
@@ -71,21 +71,21 @@ textarea,
 
   html[data-glass="liquid"] .glass-surface:not([data-glass-fallback="1"]) {
     background: transparent;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: none;
   }
 
   .win-surface {
     background: var(--window-bg);
-    backdrop-filter: blur(40px) saturate(1.5);
     -webkit-backdrop-filter: blur(40px) saturate(1.5);
+    backdrop-filter: blur(40px) saturate(1.5);
   }
 
   .glass-menu {
     background: linear-gradient(160deg, rgb(70 78 110 / 0.34), rgb(22 25 40 / 0.46));
-    backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
     -webkit-backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
+    backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
     box-shadow:
       0 24px 60px -14px rgb(0 0 0 / 0.6),
       0 4px 14px rgb(0 0 0 / 0.25),
@@ -161,8 +161,8 @@ textarea,
 
   html:not([data-glass="liquid"]) .spot-backdrop {
     background: rgb(4 6 14 / 0.35);
-    backdrop-filter: blur(30px) saturate(1.3);
     -webkit-backdrop-filter: blur(30px) saturate(1.3);
+    backdrop-filter: blur(30px) saturate(1.3);
   }
 
   .scroll-thin {
@@ -182,8 +182,8 @@ html[data-glass="lowpower"] {
 }
 
 html[data-glass="lowpower"] :is(.glass, .glass-surface, .glass-menu, .win-surface, .spot-backdrop, [class*="backdrop-blur"]) {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-glass="lowpower"] .glass-surface {

@@ -276,6 +276,9 @@ function UpdatesPage() {
   };
   useEffect(() => {
     check(false);
+    const onUpdated = () => check(false);
+    addEventListener("space:updated", onUpdated);
+    return () => removeEventListener("space:updated", onUpdated);
   }, []);
   const rank = (id: string) => {
     const r = result?.[id] ?? [];

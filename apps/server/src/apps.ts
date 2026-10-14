@@ -14,6 +14,7 @@ export type CatalogApp = {
   url?: string;
   private?: { port: number };
   open?: "iframe" | "tab";
+  csp?: string;
   icon: string;
 };
 

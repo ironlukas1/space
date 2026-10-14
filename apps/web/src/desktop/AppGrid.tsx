@@ -21,7 +21,7 @@ export function appMenu(desc: AppDesc): Parameters<ReturnType<typeof useMenu.get
   const act = (action: string) => api.post(`/apps/${app!.id}/${action}`).finally(refresh);
   return [
     { label: "Open", icon: SquareArrowOutUpRight, onClick: () => launch(desc) },
-    ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener") }] : []),
+    ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener,noreferrer") }] : []),
     ...(app
       ? [
           "sep" as const,

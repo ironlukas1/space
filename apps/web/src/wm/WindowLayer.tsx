@@ -51,7 +51,7 @@ function AppWindow({ win, desc }: { win: Win; desc: AppDesc }) {
         <WinButton title="Reload" onClick={() => useWm.getState().reload(win.id)}>
           <RotateCw size={14} />
         </WinButton>
-        <WinButton title="Open in new tab" onClick={() => window.open(desc.href!, "_blank", "noopener")}>
+        <WinButton title="Open in new tab" onClick={() => window.open(desc.href!, "_blank", "noopener,noreferrer")}>
           <ExternalLink size={14} />
         </WinButton>
         {desc.app && (
@@ -103,7 +103,7 @@ function AppFrame({ href, desc }: { href: string; desc: AppDesc }) {
             {(slow || down) && (
               <div className="text-center text-[13px] text-ink-dim">
                 {down ? `${desc.name} is ${desc.app!.state}.` : "Still loading."}{" "}
-                <button className="text-accent hover:underline" onClick={() => window.open(href, "_blank", "noopener")}>
+                <button className="text-accent hover:underline" onClick={() => window.open(href, "_blank", "noopener,noreferrer")}>
                   Open in a new tab
                 </button>
               </div>

@@ -50,7 +50,7 @@ export function TopBar({ onSpotlight, onLogout, onNotifications, unread }: { onS
               ...(desc?.href
                 ? [
                     { label: "Reload", icon: RotateCw, onClick: () => wm.reload(focused.id) },
-                    { label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener") },
+                    { label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener,noreferrer") },
                     "sep" as const,
                   ]
                 : []),

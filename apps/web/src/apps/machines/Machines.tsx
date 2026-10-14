@@ -143,7 +143,7 @@ export default function Machines() {
                   </Button>
                 )}
                 {m.kind === "umbrel" && m.online && (
-                  <Button onClick={() => window.open("https://umbrel.example.com", "_blank", "noopener")}>
+                  <Button onClick={() => window.open("https://umbrel.example.com", "_blank", "noopener,noreferrer")}>
                     <ExternalLink size={14} /> umbrelOS
                   </Button>
                 )}

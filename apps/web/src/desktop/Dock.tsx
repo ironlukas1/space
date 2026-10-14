@@ -67,7 +67,7 @@ function DockApp({ desc, mouseX }: { desc: AppDesc; mouseX: MotionValue<number> 
   const onContext = (e: React.MouseEvent) =>
     showMenu(e, [
       { label: running ? "Show" : "Open", icon: AppWindow, onClick },
-      ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener") }] : []),
+      ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener,noreferrer") }] : []),
       ...(desc.app ? [{ label: "Info, logs & settings", icon: Info, onClick: () => openAppInfo(desc.app!) }] : []),
       "sep" as const,
       pins.includes(desc.key)
