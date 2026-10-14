@@ -236,6 +236,8 @@ function HostView({ host }: { host: string }) {
         </div>
       )}
 
+      {host === "max" && <Containers />}
+
       <section className="mb-4">
         <h3 className="mb-2 text-[12px] font-semibold tracking-wider text-ink-faint uppercase">Storage</h3>
         <div className="rounded-xl bg-white/[0.045] p-4 shadow-[inset_0_0_0_1px_rgb(255_255_255/.05)]">
@@ -258,5 +260,41 @@ function HostView({ host }: { host: string }) {
         {o.info.hostname} · {o.info.os} · up {live ? duration(live.uptime) : "…"}
       </div>
     </div>
+  );
+}
+
+function Containers() {
+  const [rows, setRows] = useState<{ name: string; cpu: number; mem: number }[] | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const load = () => !document.hidden && api.get<{ name: string; cpu: number; mem: number }[]>("/metrics/containers").then(setRows).catch(() => setRows(null));
+    load();
+    const t = setInterval(load, 10_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!rows?.length) return null;
+  const top = Math.max(1, ...rows.map((r) => r.cpu));
+  const shown = all ? rows : rows.slice(0, 10);
+  return (
+    <section className="mb-6">
+      <h3 className="mb-2 flex items-center text-[12px] font-semibold tracking-wider text-ink-faint uppercase">
+        Containers · {rows.length}
+        <button onClick={() => setAll((v) => !v)} className="ml-auto text-[11px] font-medium tracking-normal text-accent normal-case hover:underline">
+          {all ? "Show top 10" : "Show all"}
+        </button>
+      </h3>
+      <div className="rounded-xl bg-white/[0.045] p-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/.05)]">
+        {shown.map((r) => (
+          <div key={r.name} className="grid grid-cols-[minmax(0,1fr)_110px_80px_80px] items-center gap-3 rounded-lg px-2 py-1.5 text-[12.5px] hover:bg-white/[0.04]">
+            <span className="truncate">{r.name}</span>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-accent/80" style={{ width: `${Math.max(2, (100 * r.cpu) / top)}%` }} />
+            </div>
+            <span className="text-right text-ink-dim tabular-nums">{r.cpu.toFixed(1)}%</span>
+            <span className="text-right text-ink-dim tabular-nums">{bytes(r.mem)}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

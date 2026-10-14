@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { extname, join } from "node:path";
 import { config } from "./config";
 
@@ -67,7 +67,11 @@ export async function thumbnail(abs: string, size = 320): Promise<string | null>
   const st = statSync(abs);
   const key = new Bun.CryptoHasher("sha1").update(`${abs}|${st.size}|${st.mtimeMs}|${size}`).digest("hex");
   const out = join(dir, `${key}.jpg`);
-  if (existsSync(out)) return out;
+  if (existsSync(out)) {
+    const now = new Date();
+    if (Date.now() - statSync(out).mtimeMs > 86400_000) utimesSync(out, now, now);
+    return out;
+  }
   if (existsSync(`${out}.fail`)) return null;
   let job = inflight.get(key);
   if (!job) {
@@ -79,4 +83,38 @@ export async function thumbnail(abs: string, size = 320): Promise<string | null>
     inflight.set(key, job);
   }
   return job;
+}
+
+const MAX_AGE = 60 * 86400_000;
+const MAX_BYTES = 2 * 1024 ** 3;
+
+export function pruneThumbs() {
+  const files = readdirSync(dir)
+    .map((name) => {
+      const path = join(dir, name);
+      try {
+        const st = statSync(path);
+        return { path, size: st.size, mtime: st.mtimeMs, fail: name.endsWith(".fail") };
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean)
+    .sort((a, b) => a!.mtime - b!.mtime) as { path: string; size: number; mtime: number; fail: boolean }[];
+  let total = files.reduce((n, f) => n + f.size, 0);
+  const over = total > MAX_BYTES;
+  let removed = 0;
+  for (const f of files) {
+    const stale = Date.now() - f.mtime > (f.fail ? 7 * 86400_000 : MAX_AGE);
+    if (!stale && !(over && total > MAX_BYTES * 0.75)) continue;
+    rmSync(f.path, { force: true });
+    total -= f.size;
+    removed++;
+  }
+  if (removed) console.log(`[space] pruned ${removed} cached thumbnails`);
+}
+
+export function startThumbPruning() {
+  pruneThumbs();
+  setInterval(pruneThumbs, 24 * 3600_000);
 }

@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { serveStatic, websocket } from "hono/bun";
 import { terminalSocket } from "./terminal";
 import { streamSSE } from "hono/streaming";
@@ -16,6 +16,14 @@ import { files } from "./files";
 import { versions } from "./versions";
 import { wallpapers } from "./wallpapers";
 import { favicon } from "./favicon";
+import { appProject, compose, readProject, saveProject, setWatchtower, validate, watchtowerEnabled, type Project } from "./compose";
+import { checkAll, checkApp } from "./updates";
+import { appMetrics, hostHistory, topContainers } from "./metrics";
+import { exposures, offHosts, setExposure, type Exposure } from "./exposure";
+import { allEntities, entityStates, haAction, haConfig, publicHaConfig, saveHaConfig, testHa } from "./ha";
+import { machinePower, machines } from "./machines";
+import { startThumbPruning } from "./thumbs";
+import { syncTraefik } from "./traefik";
 import {
   clearNotifications,
   expectStop,
@@ -28,6 +36,17 @@ import {
 } from "./notifications";
 
 const app = new Hono();
+
+const offPage = (host: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Turned off</title>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#05060d;color:#e5e9ff;font:15px system-ui,sans-serif;text-align:center">
+<div><div style="font-size:20px;font-weight:600;margin-bottom:6px">${host.replace(/[^a-z0-9.-]/gi, "")} is turned off</div>
+<div style="opacity:.6">Its public address was switched off in space. Turn it back on in the app's settings there.</div></div></body>`;
+
+app.use("*", async (c, next) => {
+  const host = (c.req.header("host") ?? "").split(":")[0];
+  if (host && offHosts().has(host)) return c.html(offPage(host), 503);
+  return next();
+});
 
 app.use("/api/*", csrfGuard);
 app.route("/api/auth", auth);
@@ -113,6 +132,191 @@ api.get("/apps/:id/logs", (c) => {
   });
 });
 
+const fail = (c: Context, e: unknown) => c.json({ error: (e as Error).message ?? String(e) }, 400);
+const busy = new Set<string>();
+
+function streamCompose(c: Context, project: Project, steps: string[][]) {
+  if (busy.has(project.name)) return c.json({ error: `${project.name} is already busy` }, 409);
+  busy.add(project.name);
+  return streamSSE(c, async (stream) => {
+    const send = (event: string, data: string) => stream.writeSSE({ event, data }).catch(() => {});
+    const ping = setInterval(() => send("ping", ""), 20_000);
+    let code = 0;
+    try {
+      for (const args of steps) {
+        send("line", `$ docker compose ${args.join(" ")}`);
+        code = (await compose(project, args, (l) => send("line", l))).code;
+        if (code !== 0) break;
+      }
+    } catch (e) {
+      code = -1;
+      send("line", String(e));
+    } finally {
+      clearInterval(ping);
+      busy.delete(project.name);
+    }
+    await send("done", JSON.stringify({ code }));
+  });
+}
+
+api.get("/apps/:id/compose", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    return c.json({ ...readProject(project), project: project.name, services: project.services, watchtower: watchtowerEnabled(project) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post("/apps/:id/compose/validate", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    const body = await c.req.json<{ compose: string; env: string | null }>();
+    return c.json({ error: await validate(project, body.compose, body.env) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.put("/apps/:id/compose", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    const body = await c.req.json<{ compose: string; env: string | null }>();
+    const r = await saveProject(project, body);
+    return r.ok ? c.json({ ok: true }) : c.json({ error: r.error }, 422);
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post("/apps/:id/compose/apply", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    return streamCompose(c, project, [["up", "-d"]]);
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.put("/apps/:id/watchtower", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    const { enabled } = await c.req.json<{ enabled: boolean }>();
+    const r = await saveProject(project, { compose: setWatchtower(project, enabled), env: null });
+    if (!r.ok) return c.json({ error: r.error }, 422);
+    const out: string[] = [];
+    const run = await compose(project, ["up", "-d", project.mainService!], (l) => out.push(l));
+    return run.code === 0 ? c.json({ ok: true }) : c.json({ error: out.slice(-6).join("\n") }, 500);
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/apps/:id/updates", async (c) => {
+  try {
+    return c.json(await checkApp(c.req.param("id"), c.req.query("refresh") === "1"));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post("/apps/:id/update", async (c) => {
+  try {
+    const { project } = await appProject(c.req.param("id"));
+    if (!project.services.length) return c.json({ error: "no compose services found" }, 400);
+    return streamCompose(c, project, [
+      ["pull", ...project.services],
+      ["up", "-d", ...project.services],
+    ]);
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/updates", async (c) => c.json(await checkAll(c.req.query("refresh") === "1")));
+
+api.get("/apps/:id/metrics", async (c) => {
+  try {
+    return c.json(await appMetrics(c.req.param("id"), c.req.query("range") ?? "1h"));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.get("/metrics/containers", async (c) => {
+  try {
+    return c.json(await topContainers());
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.get("/metrics/host", async (c) => {
+  try {
+    return c.json(await hostHistory(c.req.query("range") ?? "24h"));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/exposure", (c) => c.json(exposures()));
+api.put("/apps/:id/exposure", async (c) => {
+  const { mode } = await c.req.json<{ mode: Exposure }>();
+  if (!["public", "space", "off"].includes(mode)) return c.json({ error: "bad mode" }, 400);
+  setExposure(c.req.param("id"), mode);
+  await syncTraefik();
+  return c.json({ ok: true });
+});
+
+api.get("/ha", (c) => c.json(publicHaConfig()));
+api.put("/ha", async (c) => {
+  const body = await c.req.json<{ url?: string; token?: string; entities?: string[] }>();
+  try {
+    if (body.token !== undefined && body.token !== "") await testHa(body.url ?? haConfig().url, body.token);
+    saveHaConfig({
+      ...(body.url !== undefined ? { url: body.url } : {}),
+      ...(body.token !== undefined ? { token: body.token } : {}),
+      ...(body.entities !== undefined ? { entities: body.entities } : {}),
+    });
+    return c.json(publicHaConfig());
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.get("/ha/entities", async (c) => {
+  try {
+    return c.json(await allEntities());
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.get("/ha/states", async (c) => {
+  try {
+    const ids = c.req.query("ids")?.split(",").filter(Boolean) ?? haConfig().entities;
+    return c.json(await entityStates(ids));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.post("/ha/action", async (c) => {
+  try {
+    const { entity, action } = await c.req.json<{ entity: string; action: "toggle" | "turn_on" | "turn_off" | "press" }>();
+    await haAction(entity, action);
+    return c.json({ ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/machines", async (c) => c.json(await machines()));
+api.post("/machines/:id/power", async (c) => {
+  try {
+    const { on } = await c.req.json<{ on: boolean }>();
+    await machinePower(c.req.param("id"), on);
+    return c.json({ ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
 api.route("/files", files);
 api.route("/system/versions", versions);
 api.route("/wallpapers", wallpapers);
@@ -180,6 +384,7 @@ if (existsSync(config.webDist)) {
 ensureSetupToken();
 startTraefikSync();
 watchDocker();
+startThumbPruning();
 console.log(`[space] listening on :${config.port}`);
 
 export default { port: config.port, fetch: app.fetch, websocket, idleTimeout: 120 };

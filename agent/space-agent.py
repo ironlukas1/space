@@ -16,11 +16,13 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("SPACE_AGENT_PORT", "9101"))
 TOKEN = os.environ.get("SPACE_AGENT_TOKEN") or open(os.path.expanduser("~/.config/space-agent/token")).read().strip()
 ALLOW = [a for a in os.environ.get("SPACE_AGENT_ALLOW", "192.168.100.15,127.0.0.1").split(",") if a]
+LLAMA_SWAP = os.environ.get("SPACE_AGENT_LLAMA_SWAP", "http://127.0.0.1:8000")
 
 
 def read(path, default=None):
@@ -180,6 +182,14 @@ def sampler():
         time.sleep(2)
 
 
+def llm():
+    try:
+        with urllib.request.urlopen(f"{LLAMA_SWAP}/running", timeout=1) as r:
+            return [{"model": m.get("model"), "state": m.get("state")} for m in json.load(r).get("running", [])]
+    except Exception:
+        return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -197,6 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             "temps": temperatures(),
             "gpus": gpus(),
             "storage": storage(),
+            "llm": llm(),
         }).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")

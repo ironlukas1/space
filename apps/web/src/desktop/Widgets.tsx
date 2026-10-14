@@ -1,5 +1,7 @@
 import {
   Bell,
+  Blinds,
+  CircleDot,
   Cloud,
   CloudDrizzle,
   CloudFog,
@@ -9,14 +11,22 @@ import {
   CloudSun,
   Cpu,
   Download,
+  Droplet,
+  Fan,
+  Gauge,
   FileText,
   Film,
   Image as ImageIcon,
+  Lightbulb,
+  Lock,
   Minus,
   Moon,
+  Play,
+  Power,
   Plus,
   Sun,
   Thermometer,
+  ToggleRight,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +42,7 @@ import { bytes, pct, rate } from "../lib/format";
 import { useNotify } from "../lib/notify";
 import { useHost, useOverview } from "../lib/overview";
 import { usePrefs } from "../lib/prefs";
+import { haToggle, TOGGLEABLE, useHaStates, type HaEntity } from "../lib/ha";
 
 const builtin = (key: string) => BUILTINS.find((b) => b.key === key)!;
 const open = (key: string, props?: Record<string, unknown>) => launch(builtin(key), props);
@@ -358,6 +369,66 @@ function NotificationsBody() {
   );
 }
 
+function haIcon(e: HaEntity): LucideIcon {
+  if (e.domain === "light") return Lightbulb;
+  if (e.domain === "fan") return Fan;
+  if (e.domain === "cover") return Blinds;
+  if (e.domain === "media_player") return Play;
+  if (e.domain === "lock") return Lock;
+  if (e.domain === "script" || e.domain === "scene" || e.domain === "button") return Zap;
+  if (e.domain === "binary_sensor") return CircleDot;
+  if (e.deviceClass === "temperature") return Thermometer;
+  if (e.deviceClass === "humidity") return Droplet;
+  if (e.domain === "sensor") return Gauge;
+  if (e.domain === "switch" && /pc|pocitac|p620|dell|box/i.test(e.id + e.name)) return Power;
+  return ToggleRight;
+}
+
+function HomeBody() {
+  const { config, states, error } = useHaStates();
+  const goSettings = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    open("settings", { page: "homeassistant" });
+  };
+  if (!config) return <div className="text-[12px] text-ink-faint">…</div>;
+  if (!config.connected || !config.entities.length)
+    return (
+      <div className="flex h-full flex-col">
+        <div className="text-[13px] text-ink-dim">Home</div>
+        <div className="mt-auto text-[12px] text-ink-faint">{config.connected ? "Pin lights and switches to see them here." : "Connect Home Assistant to control your home."}</div>
+        <button onClick={goSettings} className="mt-2 h-8 rounded-full bg-white/[0.1] text-[12px] font-medium hover:bg-white/[0.16]">
+          {config.connected ? "Pin entities" : "Connect"}
+        </button>
+      </div>
+    );
+  return (
+    <div className="grid h-full grid-cols-3 grid-rows-2 gap-1.5">
+      {states.slice(0, 6).map((e) => {
+        const Icon = haIcon(e);
+        const on = ["on", "open", "playing", "unlocked", "home"].includes(e.state);
+        const toggle = TOGGLEABLE.has(e.domain);
+        const value = toggle ? (e.domain === "light" && on && e.brightness != null ? `${e.brightness}%` : e.state) : `${e.state}${e.unit ? ` ${e.unit}` : ""}`;
+        return (
+          <button
+            key={e.id}
+            title={e.name}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              if (toggle) haToggle(e).catch(() => {});
+            }}
+            className={`flex min-w-0 flex-col justify-between rounded-[12px] px-2 py-1.5 text-left transition-colors ${on ? "bg-white/[0.22] shadow-[inset_0_1px_0_rgb(255_255_255/.3)]" : "bg-white/[0.07] hover:bg-white/[0.11]"} ${toggle ? "" : "cursor-default"}`}
+          >
+            <Icon size={15} className={on ? (e.domain === "light" ? "text-[#ffd36b]" : "text-white") : "text-ink-dim"} />
+            <span className="block w-full truncate text-[10.5px] leading-tight text-ink/90">{e.name}</span>
+            <span className="block w-full truncate text-[10px] leading-tight text-ink-faint">{value}</span>
+          </button>
+        );
+      })}
+      {error && <div className="col-span-3 truncate text-[11px] text-warn">{error}</div>}
+    </div>
+  );
+}
+
 function ClockGlyph() {
   return (
     <svg viewBox="0 0 64 64" className="h-full w-full">
@@ -377,6 +448,7 @@ export const WIDGET_GROUPS: { name: string; icon: ReactNode }[] = [
   { name: "Files", icon: <BuiltinIcon app="files" /> },
   { name: "Machines", icon: <BuiltinIcon app="machines" /> },
   { name: "Time & weather", icon: <ClockGlyph /> },
+  { name: "Home", icon: <img src="/icons/home-assistant.svg" alt="" className="h-full w-full" /> },
   { name: "space", icon: <img src="/favicon.svg" alt="" className="h-full w-full" /> },
 ];
 
@@ -392,6 +464,7 @@ export const WIDGETS: Record<string, WidgetDef> = {
   machines: { name: "Machines", group: "Machines", Body: MachinesBody, onOpen: () => open("monitor", { host: "p620" }) },
   clock: { name: "Clock", group: "Time & weather", Body: ClockBody },
   weather: { name: "Weather", group: "Time & weather", Body: WeatherBody },
+  home: { name: "Home", group: "Home", Body: HomeBody },
   apps: { name: "Apps", group: "space", Body: AppsBody },
   notifications: { name: "Notifications", group: "space", Body: NotificationsBody },
 };

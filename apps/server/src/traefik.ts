@@ -3,6 +3,7 @@ import { join } from "node:path";
 import YAML from "yaml";
 import { catalog, privateHost } from "./apps";
 import { config } from "./config";
+import { exposures } from "./exposure";
 
 const HEADER =
   "# Managed by space (https://space.example.com), regenerated on space startup and every 10 minutes.\n" +
@@ -40,21 +41,41 @@ function build(routers: Router[]) {
     "space-bridge": { loadBalancer: { servers: [{ url: "http://space:3000" }] } },
   };
 
+  const exposure = exposures();
   for (const app of catalog()) {
-    if (app.url && (app.open ?? "iframe") === "iframe") {
+    const mode = app.url ? (exposure[app.id] ?? "public") : "public";
+    if (app.url && mode === "off") {
+      out[`space-off-${app.id}`] = {
+        rule: `Host(\`${new URL(app.url).host}\`)`,
+        entryPoints: ["websecure"],
+        priority: 1000,
+        service: "space-bridge",
+        tls: { certResolver: "letsencrypt" },
+      };
+    } else if (app.url && (mode === "space" || (app.open ?? "iframe") === "iframe")) {
       const host = new URL(app.url).host;
       const rule = `Host(\`${host}\`)`;
       const original = routers.find((r) => r.rule === rule && !r.name.startsWith("space-") && !r.name.startsWith("sp-"));
       if (!original) continue;
       const svc = original.service.includes("@") ? original.service : `${original.service}@${original.provider}`;
+      const embed = (app.open ?? "iframe") === "iframe" ? ["space-embed"] : [];
       out[`space-embed-${app.id}`] = {
         rule,
         entryPoints: ["websecure"],
         priority: 1000,
-        middlewares: ["space-embed", ...(original.middlewares ?? [])],
+        middlewares: [...embed, ...(mode === "space" ? ["space-auth"] : []), ...(original.middlewares ?? [])],
         service: svc,
         tls: { certResolver: "letsencrypt" },
       };
+      if (mode === "space") {
+        out[`space-bridge-${app.id}`] = {
+          rule: `Host(\`${host}\`) && Path(\`/__space_auth\`)`,
+          entryPoints: ["websecure"],
+          priority: 10_000,
+          service: "space-bridge",
+          tls: { certResolver: "letsencrypt" },
+        };
+      }
     }
     if (app.private) {
       const host = privateHost(app.id);

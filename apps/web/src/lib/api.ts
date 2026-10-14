@@ -36,6 +36,8 @@ export type AppView = {
   category: string;
   description?: string;
   icon: string;
+  url?: string;
+  private?: { port: number };
   href: string | null;
   open: "iframe" | "tab";
   state: "running" | "partial" | "stopped" | "restarting" | "missing";
@@ -72,3 +74,34 @@ export type Overview = {
   gpus: Gpu[];
   storage: { roots: string[]; total: number; used: number; free: number }[];
 };
+
+export async function streamPost(path: string, onLine: (line: string) => void): Promise<number> {
+  const res = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", headers: { "x-space": "1" } });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? res.statusText);
+  }
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let code = -1;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      let event = "message";
+      const data: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      }
+      if (event === "line") onLine(data.join("\n"));
+      else if (event === "done") code = JSON.parse(data.join("\n")).code;
+    }
+  }
+  return code;
+}

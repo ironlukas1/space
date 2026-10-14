@@ -26,6 +26,8 @@ const SETTINGS: { page: string; label: string; keywords: string }[] = [
   { page: "appearance", label: "App icons", keywords: "icon pack theme style" },
   { page: "appearance", label: "Appearance", keywords: "glass liquid frosted motion animations" },
   { page: "desktop", label: "Dock", keywords: "desktop pin" },
+  { page: "updates", label: "Updates", keywords: "update upgrade watchtower images pull" },
+  { page: "homeassistant", label: "Home Assistant", keywords: "ha smart home lights token entities" },
   { page: "account", label: "Account", keywords: "name password totp two factor" },
   { page: "notifications", label: "Notifications", keywords: "webhooks alertmanager uptime kuma" },
   { page: "about", label: "About & versions", keywords: "rollback version update system" },

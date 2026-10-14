@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { guardedHosts } from "../exposure";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { getConnInfo } from "hono/bun";
 import QRCode from "qrcode";
@@ -201,6 +202,7 @@ auth.post("/password", requireAuth, async (c) => {
 
 const FWD_COOKIE = "space_fwd";
 const PRIVATE_HOST = /^sp-[a-z0-9-]+\.misaligned\.dev$/;
+const guarded = (host: string) => PRIVATE_HOST.test(host) || guardedHosts().has(host);
 const bridgeTokens = new Map<string, { host: string; expires: number }>();
 
 function originalUrl(c: Context) {
@@ -211,7 +213,7 @@ function originalUrl(c: Context) {
 
 auth.get("/forward", (c) => {
   const { host, url } = originalUrl(c);
-  if (!PRIVATE_HOST.test(host)) return c.text("forbidden", 403);
+  if (!guarded(host)) return c.text("forbidden", 403);
   if (sessionValid(getCookie(c, FWD_COOKIE))) return c.body(null, 200);
   const accept = c.req.header("accept") ?? "";
   if (c.req.header("x-forwarded-method") !== "GET" || !accept.includes("text/html")) return c.text("unauthorized", 401);
@@ -225,7 +227,7 @@ auth.get("/bridge", (c) => {
   } catch {
     return c.text("bad redirect", 400);
   }
-  if (target.protocol !== "https:" || !PRIVATE_HOST.test(target.hostname)) return c.text("bad redirect", 400);
+  if (target.protocol !== "https:" || !guarded(target.hostname)) return c.text("bad redirect", 400);
   if (!isAuthed(c)) return c.redirect(`/?next=${encodeURIComponent(target.toString())}`, 302);
   const token = randomToken();
   bridgeTokens.set(token, { host: target.hostname, expires: Date.now() + 60_000 });

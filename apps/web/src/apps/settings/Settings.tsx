@@ -1,5 +1,5 @@
-import { Bell, Image, Info, Monitor, Palette, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowDownToLine, Bell, Check, Home, Image, Info, Monitor, Palette, RotateCw, Search, User } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { WallpaperPage } from "./WallpaperPage";
 import { ICON_APPS, ICON_PACKS, PackIcon } from "../../icons/packs";
 import { MAX_WIDGETS } from "../../desktop/Widgets";
@@ -9,9 +9,10 @@ import { useNotify } from "../../lib/notify";
 import { useOverview } from "../../lib/overview";
 import { usePrefs } from "../../lib/prefs";
 import { Button, Row, Section, Segmented, Sidebar, Toggle } from "../ui";
-import type { BuiltinProps } from "../registry";
+import { CatalogIcon, openAppInfo, useApps, type BuiltinProps } from "../registry";
+import { useHa, type HaEntity } from "../../lib/ha";
 
-type Page = "wallpaper" | "appearance" | "desktop" | "account" | "notifications" | "about";
+type Page = "wallpaper" | "appearance" | "desktop" | "updates" | "homeassistant" | "account" | "notifications" | "about";
 
 export default function Settings({ props }: BuiltinProps) {
   const [page, setPage] = useState<Page>((props?.page as Page) ?? "wallpaper");
@@ -27,6 +28,8 @@ export default function Settings({ props }: BuiltinProps) {
           { value: "wallpaper", label: "Wallpaper", icon: <Image size={15} /> },
           { value: "appearance", label: "Appearance", icon: <Palette size={15} /> },
           { value: "desktop", label: "Desktop & Dock", icon: <Monitor size={15} /> },
+          { value: "updates", label: "Updates", icon: <ArrowDownToLine size={15} /> },
+          { value: "homeassistant", label: "Home Assistant", icon: <Home size={15} /> },
           { value: "account", label: "Account", icon: <User size={15} /> },
           { value: "notifications", label: "Notifications", icon: <Bell size={15} /> },
           { value: "about", label: "About", icon: <Info size={15} /> },
@@ -36,6 +39,8 @@ export default function Settings({ props }: BuiltinProps) {
         {page === "wallpaper" && <WallpaperPage />}
         {page === "appearance" && <Appearance />}
         {page === "desktop" && <DesktopPage />}
+        {page === "updates" && <UpdatesPage />}
+        {page === "homeassistant" && <HomeAssistantPage />}
         {page === "account" && <Account />}
         {page === "notifications" && <Notifications />}
         {page === "about" && <About />}
@@ -238,6 +243,172 @@ function About() {
         <Row label="CPU">{o?.info.cpu ?? "…"}</Row>
         <Row label="Uptime">{o?.live ? duration(o.live.uptime) : "…"}</Row>
       </Section>
+    </>
+  );
+}
+
+type ImageCheck = { container: string; status: "current" | "available" | "local" | "unknown" | "missing" };
+
+function UpdatesPage() {
+  const apps = useApps((s) => s.apps);
+  const toast = useNotify((s) => s.toast);
+  const [result, setResult] = useState<Record<string, ImageCheck[]> | null>(null);
+  const [checking, setChecking] = useState(false);
+  const check = (force: boolean) => {
+    setChecking(true);
+    return api
+      .get<Record<string, ImageCheck[]>>(`/updates${force ? "?refresh=1" : ""}`)
+      .then(setResult)
+      .catch((e) => toast({ title: "Update check failed", body: e.message, level: "error" }))
+      .finally(() => setChecking(false));
+  };
+  useEffect(() => {
+    check(false);
+  }, []);
+  const rank = (id: string) => {
+    const r = result?.[id] ?? [];
+    return r.some((x) => x.status === "available") ? 0 : r.some((x) => x.status === "unknown") ? 1 : 2;
+  };
+  const sorted = [...apps].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+  const count = apps.filter((a) => rank(a.id) === 0).length;
+  return (
+    <Section
+      title={result ? (count ? `${count} app${count === 1 ? "" : "s"} can be updated` : "All apps are up to date") : "Updates"}
+      aside={
+        <Button disabled={checking} onClick={() => check(true)}>
+          <RotateCw size={14} className={checking ? "animate-spin" : ""} /> {checking ? "Checking…" : "Check all"}
+        </Button>
+      }
+    >
+      <p className="mb-2 text-[12px] text-ink-faint">Watchtower still updates everything nightly unless you turn it off per app. Results are cached for 6 hours.</p>
+      {sorted.map((a) => {
+        const r = result?.[a.id];
+        const avail = r?.filter((x) => x.status === "available").length ?? 0;
+        const text = !r ? "…" : avail ? `${avail} image${avail === 1 ? "" : "s"} behind` : r.every((x) => x.status === "local") ? "built locally" : r.some((x) => x.status === "unknown") ? "couldn't check" : "up to date";
+        return (
+          <div key={a.id} className="flex items-center gap-3 border-b border-white/[0.06] py-2 last:border-0">
+            <span className="h-8 w-8 shrink-0">
+              <CatalogIcon slug={a.icon} name={a.name} />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px]">{a.name}</span>
+            <span className={`text-[12px] ${avail ? "font-medium text-accent" : text === "couldn't check" ? "text-warn" : "text-ink-faint"}`}>{text}</span>
+            <Button variant={avail ? "primary" : "ghost"} onClick={() => openAppInfo(a, "updates")}>
+              {avail ? "Update" : "Details"}
+            </Button>
+          </div>
+        );
+      })}
+    </Section>
+  );
+}
+
+function HomeAssistantPage() {
+  const toast = useNotify((s) => s.toast);
+  const config = useHa((s) => s.config);
+  const loadConfig = useHa((s) => s.loadConfig);
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [entities, setEntities] = useState<HaEntity[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    loadConfig().then((c) => setUrl(c.url));
+  }, []);
+  useEffect(() => {
+    if (config?.connected) api.get<HaEntity[]>("/ha/entities").then(setEntities).catch((e) => toast({ title: "Couldn't list entities", body: e.message, level: "error" }));
+  }, [config?.connected]);
+
+  const save = async (patch: { url?: string; token?: string; entities?: string[] }) => {
+    setBusy(true);
+    try {
+      const next = await api.put<typeof config>("/ha", patch);
+      useHa.setState({ config: next });
+      if (patch.token) {
+        setToken("");
+        toast({ title: "Home Assistant connected", level: "success" });
+      }
+      useHa.getState().poll();
+    } catch (e) {
+      toast({ title: "Home Assistant", body: (e as Error).message, level: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pinned = config?.entities ?? [];
+  const shown = useMemo(() => {
+    const q = query.toLowerCase().trim();
+    return (entities ?? []).filter((e) => !q || e.name.toLowerCase().includes(q) || e.id.includes(q)).slice(0, 200);
+  }, [entities, query]);
+
+  return (
+    <>
+      <Section title="Connection">
+        <Row label="Address" hint="Where space reaches Home Assistant (it runs on max's host network).">
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onBlur={() => config && url !== config.url && save({ url })}
+            className="h-8 w-[260px] rounded-lg bg-white/[0.08] px-3 text-[13px] outline-none focus:ring-2 focus:ring-accent/60"
+          />
+        </Row>
+        <Row
+          label={config?.connected ? "Connected" : "Access token"}
+          hint={config?.connected ? "Paste a new token to replace it." : "In Home Assistant: your profile → Security → Long-lived access tokens → Create token."}
+        >
+          <div className="flex items-center gap-2">
+            {config?.connected && <Check size={16} className="text-good" />}
+            <input
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder={config?.connected ? "••••••••" : "Paste token"}
+              className="h-8 w-[200px] rounded-lg bg-white/[0.08] px-3 text-[13px] outline-none focus:ring-2 focus:ring-accent/60"
+            />
+            <Button variant="primary" disabled={busy || !token.trim()} onClick={() => save({ url, token: token.trim() })}>
+              Connect
+            </Button>
+            {config?.connected && (
+              <Button variant="ghost" disabled={busy} onClick={() => save({ token: "" })}>
+                Disconnect
+              </Button>
+            )}
+          </div>
+        </Row>
+      </Section>
+      {config?.connected && (
+        <Section title={`Home widget · ${pinned.length} pinned`}>
+          <p className="mb-3 text-[12px] text-ink-faint">Pinned entities show in the Home widget (add it with Edit widgets). Tap a light or switch there to toggle it.</p>
+          <div className="mb-3 flex h-8 items-center gap-2 rounded-lg bg-white/[0.07] px-3">
+            <Search size={13} className="text-ink-faint" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search entities" className="w-full bg-transparent text-[13px] outline-none" />
+          </div>
+          <div className="scroll-thin max-h-[340px] overflow-y-auto">
+            {entities === null && <div className="text-[12px] text-ink-faint">Loading…</div>}
+            {shown.map((e) => {
+              const on = pinned.includes(e.id);
+              return (
+                <label key={e.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-white/[0.05]">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={busy}
+                    onChange={() => save({ entities: on ? pinned.filter((x) => x !== e.id) : [...pinned, e.id] })}
+                    className="accent-[var(--color-accent)]"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[13px]">{e.name}</span>
+                  <span className="truncate text-[11px] text-ink-faint">{e.id}</span>
+                  <span className="w-[70px] truncate text-right text-[12px] text-ink-dim">
+                    {e.state}
+                    {e.unit ? ` ${e.unit}` : ""}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </Section>
+      )}
     </>
   );
 }

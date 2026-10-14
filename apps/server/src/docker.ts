@@ -36,6 +36,12 @@ export async function inspectImage(ref: string): Promise<any> {
   return (await call(`/images/${encodeURIComponent(ref)}/json`)).json();
 }
 
+export async function distributionDigest(ref: string): Promise<string | null> {
+  const res = await call(`/distribution/${encodeURI(ref)}/json`, { signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json()) as { Descriptor?: { digest?: string } };
+  return body.Descriptor?.digest ?? null;
+}
+
 export async function systemDf(): Promise<any> {
   return (await call("/system/df")).json();
 }
