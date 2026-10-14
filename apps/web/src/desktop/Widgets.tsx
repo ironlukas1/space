@@ -12,23 +12,26 @@ import {
   FileText,
   Film,
   Image as ImageIcon,
+  Minus,
   Moon,
+  Plus,
   Sun,
   Thermometer,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { BUILTINS, launch, useApps } from "../apps/registry";
 import { kindOf, KindIcon } from "../apps/files/types";
-import { FilesIcon, MachinesIcon, MonitorIcon } from "../icons/BuiltinIcons";
+import { BuiltinIcon } from "../icons/packs";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { api } from "../lib/api";
 import { bytes, pct, rate } from "../lib/format";
 import { useNotify } from "../lib/notify";
 import { useHost, useOverview } from "../lib/overview";
+import { usePrefs } from "../lib/prefs";
 
 const builtin = (key: string) => BUILTINS.find((b) => b.key === key)!;
 const open = (key: string, props?: Record<string, unknown>) => launch(builtin(key), props);
@@ -367,12 +370,12 @@ function ClockGlyph() {
 
 export type WidgetDef = { name: string; group: string; Body: () => ReactNode; onOpen?: () => void };
 
-export const MAX_WIDGETS = 3;
+export const MAX_WIDGETS = 8;
 
 export const WIDGET_GROUPS: { name: string; icon: ReactNode }[] = [
-  { name: "Live Usage", icon: <MonitorIcon /> },
-  { name: "Files", icon: <FilesIcon /> },
-  { name: "Machines", icon: <MachinesIcon /> },
+  { name: "Live Usage", icon: <BuiltinIcon app="monitor" /> },
+  { name: "Files", icon: <BuiltinIcon app="files" /> },
+  { name: "Machines", icon: <BuiltinIcon app="machines" /> },
   { name: "Time & weather", icon: <ClockGlyph /> },
   { name: "space", icon: <img src="/favicon.svg" alt="" className="h-full w-full" /> },
 ];
@@ -399,12 +402,144 @@ export function DesktopWidget({ id }: { id: string }) {
   return (
     <div className="flex flex-col items-center gap-2">
       <motion.div whileHover={{ y: -2 }} transition={{ type: "spring", stiffness: 400, damping: 25 }} onClick={def.onOpen} className="cursor-default">
-        <LiquidGlass radius={24} bezel={22} refraction={1} frost={1.7} chroma={0.12} shadow={0.4} tint={[0.06, 0.08, 0.14, 0.22]} className="h-[150px] w-[270px] overflow-hidden p-5">
+        <WidgetGlass>
           <def.Body />
-        </LiquidGlass>
+        </WidgetGlass>
       </motion.div>
       <span className="text-[12px] text-ink/85 [text-shadow:0_1px_4px_rgb(0_0_0/.6)]">{def.name}</span>
     </div>
+  );
+}
+
+function WidgetGlass({ children }: { children: ReactNode }) {
+  return (
+    <LiquidGlass radius={24} bezel={22} refraction={1} frost={1.7} chroma={0.25} magnify={0.03} shadow={0.4} tint={[0.06, 0.08, 0.14, 0.22]} className="h-[var(--wg-h,150px)] w-[var(--wg-w,270px)] overflow-hidden p-[var(--wg-p,20px)]">
+      {children}
+    </LiquidGlass>
+  );
+}
+
+export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; onDone: () => void; onAdd: () => void }) {
+  const saved = usePrefs((p) => p.desktopWidgets);
+  const setPrefs = usePrefs((p) => p.set);
+  const [order, setOrder] = useState(saved);
+  const refs = useRef(new Map<string, HTMLDivElement>());
+  const lastSwap = useRef(0);
+  const dragging = useRef(false);
+  const latest = useRef(order);
+  latest.current = order;
+
+  useEffect(() => {
+    if (!dragging.current) setOrder(saved);
+  }, [saved]);
+
+  useEffect(() => {
+    if (!arranging) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDone();
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [arranging]);
+
+  const commit = (next: string[]) => {
+    setOrder(next);
+    setPrefs({ desktopWidgets: next });
+  };
+
+  const onDrag = (id: string, x: number, y: number) => {
+    if (performance.now() - lastSwap.current < 260) return;
+    for (const [other, el] of refs.current) {
+      if (other === id) continue;
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      lastSwap.current = performance.now();
+      setOrder((o) => {
+        const next = o.filter((w) => w !== id);
+        next.splice(o.indexOf(other), 0, id);
+        return next;
+      });
+      break;
+    }
+  };
+
+  if (!arranging) {
+    return (
+      <>
+        {order.map((w) => (
+          <DesktopWidget key={w} id={w} />
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {order.map((id) => {
+        const def = WIDGETS[id];
+        if (!def) return null;
+        return (
+          <motion.div
+            key={id}
+            layout
+            drag
+            dragSnapToOrigin
+            dragElastic={1}
+            dragMomentum={false}
+            onDragStart={() => (dragging.current = true)}
+            onDrag={(_, info) => onDrag(id, info.point.x, info.point.y)}
+            onDragEnd={() => {
+              dragging.current = false;
+              setPrefs({ desktopWidgets: latest.current });
+            }}
+            whileDrag={{ scale: 1.05, zIndex: 20 }}
+            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            className="relative flex cursor-grab flex-col items-center gap-2 active:cursor-grabbing"
+            ref={(el: HTMLDivElement | null) => {
+              if (el) refs.current.set(id, el);
+              else refs.current.delete(id);
+            }}
+          >
+            <div className="pointer-events-none relative">
+              <WidgetGlass>
+                <def.Body />
+              </WidgetGlass>
+              <div className="absolute inset-0 rounded-[24px] shadow-[inset_0_0_0_1.5px_rgb(255_255_255/.28)]" />
+            </div>
+            <button
+              aria-label={`Remove ${def.name}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => commit(order.filter((w) => w !== id))}
+              className="absolute -top-2.5 -left-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#3a3f52] text-white shadow-[0_4px_12px_rgb(0_0_0/.5),inset_0_1px_0_rgb(255_255_255/.2)] hover:bg-[#4a5068]"
+            >
+              <Minus size={15} strokeWidth={3} />
+            </button>
+            <span className="text-[12px] text-ink/85 [text-shadow:0_1px_4px_rgb(0_0_0/.6)]">{def.name}</span>
+          </motion.div>
+        );
+      })}
+      {order.length < MAX_WIDGETS && (
+        <motion.button
+          layout
+          onClick={onAdd}
+          className="flex h-[var(--wg-h,150px)] w-[var(--wg-w,270px)] flex-col items-center justify-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-white/25 text-[13px] text-ink-dim transition-colors hover:border-white/45 hover:bg-white/[0.04] hover:text-ink"
+        >
+          <Plus size={22} />
+          Add widget
+        </motion.button>
+      )}
+      <motion.div
+        initial={{ y: -16, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        className="glass-menu fixed top-[42px] left-1/2 z-[95001] flex -translate-x-1/2 items-center gap-1 rounded-full p-1.5 pl-4"
+      >
+        <span className="mr-2 text-[13px] text-ink-dim">Drag widgets to rearrange</span>
+        <button onClick={onAdd} className="h-8 rounded-full px-3.5 text-[13px] font-medium hover:bg-white/[0.1]">
+          Add
+        </button>
+        <button onClick={onDone} className="h-8 rounded-full bg-accent px-4 text-[13px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3)] hover:bg-accent/85">
+          Done
+        </button>
+      </motion.div>
+    </>
   );
 }
 

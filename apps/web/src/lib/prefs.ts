@@ -11,6 +11,8 @@ export type Prefs = {
   dock: string[];
   desktopWidgets: string[];
   shortcuts: Shortcut[];
+  iconPack: string;
+  iconHue: number;
 };
 
 const defaults: Prefs = {
@@ -20,6 +22,8 @@ const defaults: Prefs = {
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],
   shortcuts: [],
+  iconPack: "default",
+  iconHue: 260,
 };
 
 const LOCAL = "space:prefs";

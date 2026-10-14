@@ -3,7 +3,7 @@ import { lazy, useMemo, type ComponentType, type LazyExoticComponent, type React
 import { usePrefs, type Shortcut } from "../lib/prefs";
 import { api, type AppView } from "../lib/api";
 import manifest from "../icons/manifest.json";
-import { FilesIcon, MachinesIcon, MonitorIcon, SettingsIcon, TerminalIcon } from "../icons/BuiltinIcons";
+import { BuiltinIcon } from "../icons/packs";
 import { useWm } from "../wm/store";
 
 export type BuiltinProps = { winId: string; props?: Record<string, unknown> };
@@ -28,7 +28,7 @@ export function CatalogIcon({ slug, name }: { slug: string; name: string }) {
   return (
     <div className="flex h-full w-full items-center justify-center p-[7%]">
       {src ? (
-        <img src={src} alt="" className="h-full w-full object-contain drop-shadow-[0_3px_8px_rgb(0_0_0/0.45)]" draggable={false} />
+        <img src={src} alt="" className="h-full w-full object-contain" draggable={false} />
       ) : (
         <span className="flex h-full w-full items-center justify-center rounded-[22%] bg-white/15 text-[2em] font-bold text-white">{name[0]}</span>
       )}
@@ -41,7 +41,7 @@ export const BUILTINS: AppDesc[] = [
     key: "files",
     name: "Files",
     category: "space",
-    icon: <FilesIcon />,
+    icon: <BuiltinIcon app="files" />,
     kind: "builtin",
     size: { w: 980, h: 620 },
     Component: lazy(() => import("./files/Files")),
@@ -50,7 +50,7 @@ export const BUILTINS: AppDesc[] = [
     key: "monitor",
     name: "Live Monitor",
     category: "space",
-    icon: <MonitorIcon />,
+    icon: <BuiltinIcon app="monitor" />,
     kind: "builtin",
     size: { w: 1040, h: 680 },
     Component: lazy(() => import("./monitor/Monitor")),
@@ -59,7 +59,7 @@ export const BUILTINS: AppDesc[] = [
     key: "terminal",
     name: "Terminal",
     category: "space",
-    icon: <TerminalIcon />,
+    icon: <BuiltinIcon app="terminal" />,
     kind: "builtin",
     size: { w: 860, h: 520 },
     Component: lazy(() => import("./terminal/Terminal")),
@@ -68,7 +68,7 @@ export const BUILTINS: AppDesc[] = [
     key: "machines",
     name: "Machines",
     category: "space",
-    icon: <MachinesIcon />,
+    icon: <BuiltinIcon app="machines" />,
     kind: "builtin",
     size: { w: 900, h: 560 },
     Component: lazy(() => import("./machines/Machines")),
@@ -77,7 +77,7 @@ export const BUILTINS: AppDesc[] = [
     key: "settings",
     name: "Settings",
     category: "space",
-    icon: <SettingsIcon />,
+    icon: <BuiltinIcon app="settings" />,
     kind: "builtin",
     size: { w: 900, h: 620 },
     Component: lazy(() => import("./settings/Settings")),
@@ -122,7 +122,7 @@ export const APP_INFO: AppDesc = {
   key: "appinfo",
   name: "App",
   category: "space",
-  icon: <SettingsIcon />,
+  icon: <BuiltinIcon app="settings" />,
   kind: "builtin",
   hidden: true,
   size: { w: 820, h: 600 },

@@ -1,3 +1,4 @@
+import { FolderOpen, Image, LayoutGrid, Link, LogOut, Move, SquareTerminal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { BUILTINS, launch, useAllApps, useApps } from "../apps/registry";
@@ -7,6 +8,7 @@ import { api } from "../lib/api";
 import { greeting } from "../lib/format";
 import { useNotify } from "../lib/notify";
 import { usePrefs, type Shortcut } from "../lib/prefs";
+import { setGlassFocus } from "../glass/registry";
 import { useWm } from "../wm/store";
 import { WindowLayer } from "../wm/WindowLayer";
 import { AppPager } from "./AppPager";
@@ -17,14 +19,14 @@ import { NotificationCenter, Toasts } from "./Notifications";
 import { Spotlight } from "./Spotlight";
 import { TopBar } from "./TopBar";
 import { Wallpaper } from "./Wallpaper";
-import { DesktopWidget } from "./Widgets";
+import { WidgetBoard } from "./Widgets";
 import { WidgetPicker } from "./WidgetPicker";
 
 const ORDER = ["space", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
 
 export function Desktop({ name, onLogout }: { name: string; onLogout: () => void }) {
   const wallpaper = usePrefs((p) => p.wallpaper);
-  const widgets = usePrefs((p) => p.desktopWidgets);
+  const widgetCount = usePrefs((p) => p.desktopWidgets.length);
   const reduceMotion = usePrefs((p) => p.reduceMotion);
   const all = useAllApps();
   const showMenu = useMenu((s) => s.show);
@@ -37,6 +39,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
   const [hello, setHello] = useState(greeting());
   const [shortcutDialog, setShortcutDialog] = useState<false | { edit?: Shortcut }>(false);
   const [picker, setPicker] = useState(false);
+  const [arranging, setArranging] = useState(false);
 
   useEffect(() => {
     refresh();
@@ -62,9 +65,14 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
     };
     const onEditShortcut = (e: Event) => setShortcutDialog({ edit: (e as CustomEvent).detail as Shortcut });
     const onEditWidgets = () => setPicker(true);
+    const onArrange = () => {
+      setPicker(false);
+      setArranging(true);
+    };
     addEventListener("keydown", onKey);
     addEventListener("space:open", onOpen);
     addEventListener("space:edit-widgets", onEditWidgets);
+    addEventListener("space:arrange-widgets", onArrange);
     addEventListener("space:edit-shortcut", onEditShortcut);
     return () => {
       clearInterval(t);
@@ -73,9 +81,15 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
       removeEventListener("keydown", onKey);
       removeEventListener("space:open", onOpen);
       removeEventListener("space:edit-widgets", onEditWidgets);
+      removeEventListener("space:arrange-widgets", onArrange);
       removeEventListener("space:edit-shortcut", onEditShortcut);
     };
   }, []);
+
+  useEffect(() => {
+    setGlassFocus(spotlight);
+    return () => setGlassFocus(false);
+  }, [spotlight]);
 
   const tiles = useMemo(
     () =>
@@ -86,24 +100,30 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
   const desktopMenu = (e: React.MouseEvent) => {
     if (e.defaultPrevented) return;
     showMenu(e, [
-      { label: "Add shortcut", onClick: () => setShortcutDialog({}) },
-      { label: "Edit widgets", onClick: () => setPicker(true) },
-      { label: "Change wallpaper", onClick: () => launch(settings, { page: "wallpaper" }) },
+      { label: "Add shortcut", icon: Link, onClick: () => setShortcutDialog({}) },
+      { label: "Edit widgets", icon: LayoutGrid, onClick: () => setPicker(true) },
+      { label: "Arrange widgets", icon: Move, onClick: () => setArranging(true), disabled: widgetCount < 2 },
+      { label: "Change wallpaper", icon: Image, onClick: () => launch(settings, { page: "wallpaper" }) },
       "sep",
-      { label: "Open Terminal", onClick: () => launch(BUILTINS.find((b) => b.key === "terminal")!) },
-      { label: "Open Files", onClick: () => launch(BUILTINS.find((b) => b.key === "files")!) },
+      { label: "Open Terminal", icon: SquareTerminal, onClick: () => launch(BUILTINS.find((b) => b.key === "terminal")!) },
+      { label: "Open Files", icon: FolderOpen, onClick: () => launch(BUILTINS.find((b) => b.key === "files")!) },
       "sep",
-      { label: "Log out", onClick: onLogout, danger: true },
+      { label: "Log out", icon: LogOut, onClick: onLogout, danger: true },
     ]);
   };
 
   return (
     <div className="fixed inset-0">
-      <Wallpaper id={wallpaper} paused={covered} />
-      <TopBar onSpotlight={() => setSpotlight(true)} onLogout={onLogout} onNotifications={() => setCenter((v) => !v)} unread={unread} />
+      <Wallpaper id={wallpaper} paused={covered && !spotlight} />
+      <div className="focus-fade">
+        <TopBar onSpotlight={() => setSpotlight(true)} onLogout={onLogout} onNotifications={() => setCenter((v) => !v)} unread={unread} />
+      </div>
 
-      <div className="fixed inset-x-0 top-[30px] bottom-[96px] overflow-hidden" onContextMenu={desktopMenu}>
-        <div className="mx-auto flex h-full max-w-[1240px] flex-col items-center px-8 pt-[5vh] pb-2">
+      <div className="focus-fade focus-recede fixed inset-x-0 top-[30px] bottom-[96px] overflow-hidden" onContextMenu={desktopMenu}>
+        <div
+          className={`mx-auto flex h-full flex-col items-center px-8 pb-2 ${widgetCount > 4 ? "max-w-[1340px] pt-[3vh]" : "max-w-[1240px] pt-[5vh]"}`}
+          style={widgetCount > 4 ? ({ "--wg-w": "232px", "--wg-h": "138px", "--wg-p": "16px" } as React.CSSProperties) : undefined}
+        >
           <motion.h1
             initial={reduceMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -116,20 +136,22 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
             initial={reduceMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1, duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-            className="mt-8 flex shrink-0 flex-wrap justify-center gap-8"
+            className={`flex shrink-0 flex-wrap justify-center ${widgetCount > 4 ? "mt-5 gap-x-6 gap-y-4" : "mt-8 gap-x-8 gap-y-6"}`}
           >
-            {widgets.map((w) => (
-              <DesktopWidget key={w} id={w} />
-            ))}
+            <WidgetBoard arranging={arranging} onDone={() => setArranging(false)} onAdd={() => setPicker(true)} />
           </motion.div>
-          <div className="mt-10 flex min-h-0 w-full flex-1">
+          <div className={`flex min-h-0 w-full flex-1 transition-opacity duration-300 ${widgetCount > 4 ? "mt-6" : "mt-10"} ${arranging ? "pointer-events-none opacity-25" : ""}`}>
             <AppPager tiles={tiles} />
           </div>
         </div>
       </div>
 
-      <WindowLayer />
-      <Dock onLaunchpad={() => setLaunchpad(true)} />
+      <div className="focus-fade">
+        <WindowLayer />
+      </div>
+      <div className="focus-fade">
+        <Dock onLaunchpad={() => setLaunchpad(true)} />
+      </div>
       <AnimatePresence>{launchpad && <Launchpad onClose={() => setLaunchpad(false)} />}</AnimatePresence>
       <AnimatePresence>{spotlight && <Spotlight onClose={() => setSpotlight(false)} />}</AnimatePresence>
       <AnimatePresence>{center && <NotificationCenter onClose={() => setCenter(false)} />}</AnimatePresence>

@@ -180,7 +180,7 @@ export function Window({
         animate={controls}
         exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
         onPointerDownCapture={() => focus(win.id)}
-        className="fixed flex flex-col overflow-hidden rounded-[14px]"
+        className="fixed flex flex-col overflow-hidden rounded-[22px]"
         style={{
           left: rect.x,
           top: rect.y,
@@ -191,8 +191,8 @@ export function Window({
           backdropFilter: "blur(40px) saturate(1.5)",
           WebkitBackdropFilter: "blur(40px) saturate(1.5)",
           boxShadow: focused
-            ? "0 30px 80px -20px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .14), inset 0 1px 0 rgb(255 255 255 / .12)"
-            : "0 16px 40px -16px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .08)",
+            ? "0 40px 100px -24px rgb(0 0 0 / .8), 0 12px 30px -12px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .13), inset 0 1px 0 rgb(255 255 255 / .14)"
+            : "0 20px 50px -20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .08), inset 0 1px 0 rgb(255 255 255 / .06)",
           transformOrigin: "center",
           transition: "box-shadow .2s",
         }}
@@ -200,15 +200,14 @@ export function Window({
         <div
           onPointerDown={startDrag}
           onDoubleClick={toggleMax}
-          className="relative flex h-10 shrink-0 cursor-default items-center gap-3 px-3.5"
-          style={{ background: focused ? "rgb(255 255 255 / 0.05)" : "transparent", borderBottom: "1px solid rgb(255 255 255 / 0.07)" }}
+          className="relative flex h-12 shrink-0 cursor-default items-center gap-3 px-3"
         >
-          <div className="relative z-[1] flex items-center gap-1">{toolbar}</div>
+          {toolbar && <div className="toolbar-group relative z-[1]">{toolbar}</div>}
           <div className="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2 text-[13px] font-medium text-ink/90">
             <span className="h-4 w-4 overflow-hidden rounded-[4px]">{icon}</span>
             <span className={focused ? "" : "text-ink-dim"}>{win.title}</span>
           </div>
-          <div className="group relative z-[1] ml-auto flex items-center gap-2">
+          <div className="group relative z-[1] mr-1.5 ml-auto flex items-center gap-2">
             <TrafficLight color="#febc2e" label="Minimize" glyph="–" onClick={() => minimize(win.id)} dim={!focused} />
             <TrafficLight color="#28c840" label="Zoom" glyph="+" onClick={toggleMax} dim={!focused} />
             <TrafficLight color="#ff5f57" label="Close" glyph="×" onClick={() => close(win.id)} dim={!focused} />
@@ -244,7 +243,7 @@ export function WinButton({ title, onClick, children }: { title: string; onClick
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="flex h-7 w-7 items-center justify-center rounded-md text-ink-dim transition-colors hover:bg-white/10 hover:text-ink"
+      className="flex h-7 w-7 items-center justify-center rounded-full text-ink-dim transition-colors hover:bg-white/10 hover:text-ink"
     >
       {children}
     </button>

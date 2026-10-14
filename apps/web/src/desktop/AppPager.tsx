@@ -22,7 +22,7 @@ export function AppPager({ tiles }: { tiles: AppDesc[] }) {
   }, []);
 
   const cols = Math.max(1, Math.floor(size.w / CELL_W));
-  const rows = Math.max(1, Math.floor((size.h - 28) / CELL_H));
+  const rows = Math.max(1, Math.floor((size.h - 36) / CELL_H));
   const perPage = cols * rows;
   const pages: AppDesc[][] = [];
   for (let i = 0; i < tiles.length; i += perPage) pages.push(tiles.slice(i, i + perPage));
@@ -72,7 +72,7 @@ export function AppPager({ tiles }: { tiles: AppDesc[] }) {
         }}
       >
         {pages.map((items, p) => (
-          <div key={p} className="flex h-full shrink-0 justify-center" style={{ width: size.w }}>
+          <div key={p} className="flex h-full shrink-0 justify-center pt-2" style={{ width: size.w }}>
             <div className="grid content-start" style={{ width: gridW, gridTemplateColumns: `repeat(${cols}, ${CELL_W}px)`, gridAutoRows: `${CELL_H}px` }}>
               {items.map((d, i) => (
                 <div key={d.key} className="flex justify-center">

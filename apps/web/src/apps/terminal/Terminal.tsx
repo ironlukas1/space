@@ -1,3 +1,4 @@
+import { motion } from "motion/react";
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -53,26 +54,40 @@ export default function Terminal(_: BuiltinProps) {
 
   return (
     <div className="absolute inset-0 flex flex-col bg-[#0b0d16]">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black/20 px-2">
-        {tabs.map((t) => (
-          <div
-            key={t.id}
-            onClick={() => setActive(t.id)}
-            className={`group flex h-7 max-w-[200px] min-w-[110px] cursor-default items-center gap-2 rounded-md px-2.5 text-[12px] ${active === t.id ? "bg-white/[0.1] text-ink" : "text-ink-dim hover:bg-white/[0.05]"}`}
-          >
-            <span className="truncate">{t.title}</span>
-            <button
-              className="ml-auto opacity-0 group-hover:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                close(t.id);
-              }}
+      <div className="flex h-11 shrink-0 items-center gap-1.5 px-2.5">
+        <div className="flex min-w-0 rounded-full bg-black/30 p-[3px] shadow-[inset_0_1px_3px_rgb(0_0_0/.45),inset_0_0_0_1px_rgb(255_255_255/.06)]">
+          {tabs.map((t) => (
+            <div
+              key={t.id}
+              onClick={() => setActive(t.id)}
+              className={`group relative flex h-7 max-w-[200px] min-w-[120px] cursor-default items-center gap-2 rounded-full px-3 text-[12px] transition-colors ${active === t.id ? "text-ink" : "text-ink-dim hover:text-ink"}`}
             >
-              <X size={12} />
-            </button>
-          </div>
-        ))}
-        <button onClick={add} title="New tab" className="flex h-7 w-7 items-center justify-center rounded-md text-ink-dim hover:bg-white/[0.07] hover:text-ink">
+              {active === t.id && (
+                <motion.span
+                  layoutId="term-tab"
+                  className="absolute inset-0 rounded-full bg-gradient-to-b from-white/[0.2] to-white/[0.09] shadow-[0_4px_12px_-3px_rgb(0_0_0/.5),inset_0_1px_0_rgb(255_255_255/.28)]"
+                  transition={{ type: "spring", stiffness: 480, damping: 36 }}
+                />
+              )}
+              <span className="relative h-1.5 w-1.5 shrink-0 rounded-full bg-good/80" />
+              <span className="relative truncate">{t.title}</span>
+              <button
+                className="relative ml-auto opacity-0 group-hover:opacity-100"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  close(t.id);
+                }}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          onClick={add}
+          title="New tab"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-ink-dim hover:bg-white/[0.08] hover:text-ink"
+        >
           <Plus size={14} />
         </button>
       </div>

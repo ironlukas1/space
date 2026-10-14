@@ -62,24 +62,6 @@ vec3 stars(vec2 uv, float t, float amount) {
        + starLayer(uv + 7.7, 260., .09, t * 1.7, .5) * amount;
 }
 
-vec3 shootingStar(vec2 c, float t) {
-  float period = 9.;
-  float k = floor(t / period);
-  float ph = fract(t / period);
-  if (ph > .12) return vec3(0);
-  vec2 rnd = hash22(vec2(k, 4.2));
-  vec2 start = vec2(mix(-.6, .5, rnd.x), mix(.15, .45, rnd.y));
-  vec2 dir = normalize(vec2(1., -.45 - rnd.y * .3));
-  float prog = ph / .12;
-  vec2 head = start + dir * prog * .9;
-  vec2 rel = c - head;
-  float along = dot(rel, -dir);
-  float across = abs(dot(rel, vec2(-dir.y, dir.x)));
-  float tail = smoothstep(.28, 0., along) * step(0., along);
-  float w = exp(-across * 900.) * tail * smoothstep(1., .6, prog) * smoothstep(0., .1, prog);
-  return vec3(.9, .95, 1.) * w * 1.6;
-}
-
 vec3 nebulaBg(vec2 c, float t, vec3 c1, vec3 c2, vec3 c3, float strength) {
   vec2 q = c * 1.4 + uMouse * .02 + vec2(t * .004, t * .002);
   vec2 w = vec2(fbm(q + t * .01), fbm(q + 5.2 - t * .008));
@@ -98,14 +80,12 @@ vec3 nebulaBg(vec2 c, float t, vec3 c1, vec3 c2, vec3 c3, float strength) {
 vec3 sceneNebula(vec2 c, vec2 uv, float t) {
   vec3 col = nebulaBg(c, t, vec3(.42, .2, .78), vec3(.05, .55, .72), vec3(.9, .28, .52), 1.15);
   col += stars(uv + uMouse * .01, t, 1.);
-  col += shootingStar(c, t);
   return col;
 }
 
 vec3 sceneSaturn(vec2 c, vec2 uv, float t) {
   vec3 col = nebulaBg(c * .9, t, vec3(.18, .16, .45), vec3(.05, .3, .5), vec3(.55, .25, .35), .75);
   col += stars(uv + uMouse * .006, t, 1.);
-  col += shootingStar(c, t);
 
   vec2 center = vec2(.42, -.46) - uMouse * .03;
   float R = .5;
@@ -225,7 +205,6 @@ vec3 sceneAurora(vec2 c, vec2 uv, float t) {
   vec3 sky = mix(vec3(.01, .05, .07), vec3(.0, .01, .04), smoothstep(-.5, .5, y));
   sky += vec3(.02, .12, .12) * smoothstep(.1, -.4, y);
   vec3 col = sky + stars(uv + uMouse * .005, t, .9);
-  col += shootingStar(c, t);
 
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
@@ -300,7 +279,31 @@ uniform vec4 uTint[${MAX_GLASS}];
 uniform vec4 uFx[${MAX_GLASS}];
 uniform vec4 uFx2[${MAX_GLASS}];
 uniform vec4 uClip[${MAX_GLASS}];
+uniform float uFocus;
+uniform float uTime;
+uniform int uStars;
 out vec4 outColor;
+
+vec2 hash22(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+
+vec3 shootingStar(vec2 c, float t) {
+  float period = 9.;
+  float k = floor(t / period);
+  float ph = fract(t / period);
+  if (ph > .12) return vec3(0);
+  vec2 rnd = hash22(vec2(k, 4.2));
+  vec2 start = vec2(mix(-.6, .5, rnd.x), mix(.15, .45, rnd.y));
+  vec2 dir = normalize(vec2(1., -.45 - rnd.y * .3));
+  float prog = ph / .12;
+  vec2 head = start + dir * prog * .9;
+  vec2 rel = c - head;
+  float along = dot(rel, -dir);
+  float across = abs(dot(rel, vec2(-dir.y, dir.x)));
+  float tail = smoothstep(.3, 0., along) * smoothstep(-.004, 0., along);
+  float fade = smoothstep(1., .6, prog) * smoothstep(0., .1, prog);
+  float w = exp(-across * across * 4e5) * tail * tail + exp(-dot(rel, rel) * 6e4) * .9;
+  return vec3(.9, .95, 1.) * w * fade * 1.5;
+}
 
 float clipMask(int i, vec2 P) {
   vec4 c = uClip[i];
@@ -326,9 +329,24 @@ vec3 frosted(vec2 css, float lod) {
   return (scene(css + vec2(r, r * .3), lod) + scene(css + vec2(-r * .3, r), lod) + scene(css + vec2(-r, -r * .3), lod) + scene(css + vec2(r * .3, -r), lod)) * .25;
 }
 
+vec3 heavyBlur(vec2 css) {
+  vec3 acc = vec3(0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * .785 + .39;
+    acc += scene(css + vec2(cos(a), sin(a)) * 26., 5.2);
+  }
+  return acc / 8.;
+}
+
 void main() {
   vec2 P = vec2(gl_FragCoord.x, uCss.y * uDpr - gl_FragCoord.y) / uDpr;
   vec3 base = scene(P, 0.);
+  if (uStars == 1) {
+    vec2 c = vec2(P.x - .5 * uCss.x, .5 * uCss.y - P.y) / uCss.y;
+    vec3 st = shootingStar(c, uTime);
+    base += (1. - base) * (1. - exp(-st * 1.4));
+  }
+  if (uFocus > .001) base = mix(base, heavyBlur(P) * .5, uFocus);
   vec3 col = base;
   float shadow = 0.;
 
@@ -371,36 +389,41 @@ void main() {
     vec2 grad = vec2(sdRound(rel + eps.xy, half_, rad) - sdRound(rel - eps.xy, half_, rad), sdRound(rel + eps.yx, half_, rad) - sdRound(rel - eps.yx, half_, rad));
     grad = normalize(grad + 1e-6);
 
+    // The rim behaves like the rounded edge of a thick lens: it gathers light from just outside
+    // the shape and squeezes it into the bezel. Sampling outward keeps the mapping monotonic, so
+    // it can be as strong as we like without folding into a visible seam.
     float x = clamp(e / bezel, 0., 1.);
     float s = 1. - x;
-    // Inward sampling offset with a smooth (1-x)^2.6 profile. Its slope is capped below 1 so the
-    // mapping never folds back on itself (a fold shows up as a hard line across the glass).
-    float amp = .36 * bezel * min(refr, 1.05);
-    vec2 off = -grad * amp * pow(s, 2.6);
+    float circle = 1. - sqrt(max(1. - s * s, 0.));
+    float prof = mix(s * s * s, circle, .7);
+    vec2 off = grad * bezel * refr * .62 * prof;
 
     vec2 sp = center + rel * (1. - magnify) + off;
+    float lod = frost + prof * 1.2;
     vec3 g;
-    if (chroma > 0. && x < 1.) {
-      g = vec3(frosted(sp - off * chroma, frost).r, frosted(sp, frost).g, frosted(sp + off * chroma, frost).b);
+    if (chroma > 0. && prof > .002) {
+      g = vec3(frosted(sp - off * chroma, lod).r, frosted(sp, lod).g, frosted(sp + off * chroma * 1.6, lod).b);
     } else {
-      g = frosted(sp, frost);
+      g = frosted(sp, lod);
     }
 
     float luma = dot(g, vec3(.299, .587, .114));
-    g = mix(vec3(luma), g, 1.2);
-    g = g * 1.06 + .015;
+    g = mix(vec3(luma), g, 1.25);
+    g = g * 1.07 + .012;
     vec4 tint = uTint[hit];
     g = mix(g, tint.rgb, tint.a);
+    float bright = dot(g, vec3(.299, .587, .114));
+    g = mix(g, tint.rgb, smoothstep(.22, .8, bright) * .5 * step(.001, tint.a));
 
     vec2 L = normalize(vec2(-.55, -.85));
     float facing = dot(grad, L);
-    float rimMask = smoothstep(2.4, 0., e) * smoothstep(-1., .2, e);
-    float rimTop = pow(max(facing, 0.), 1.5);
-    float rimBottom = pow(max(-facing, 0.), 2.) * .45;
-    g += (rimTop + rimBottom) * rimMask * spec * .95;
-    float inner = pow(1. - x, 2.5) * (.12 + .18 * max(facing, 0.));
-    g += inner * spec * .6;
-    float sheen = smoothstep(.0, 1., 1. - (P.y - r.y) / max(r.w, 1.)) * .035 * spec;
+    float rimMask = smoothstep(2.2, 0., e) * smoothstep(-1., .2, e);
+    float rimTop = pow(max(facing, 0.), 1.4);
+    float rimBottom = pow(max(-facing, 0.), 1.8) * .55;
+    g += (rimTop + rimBottom) * rimMask * spec * .9;
+    float bevel = smoothstep(0., 1., prof) * (.05 + .12 * max(facing, 0.) + .05 * max(-facing, 0.));
+    g += bevel * spec;
+    float sheen = smoothstep(.0, 1., 1. - (P.y - r.y) / max(r.w, 1.)) * .03 * spec;
     g += sheen;
 
     float aa = clamp(.5 - d * uDpr, 0., 1.) * opacity;

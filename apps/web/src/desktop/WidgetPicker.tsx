@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Move, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect } from "react";
 import { useNotify } from "../lib/notify";
@@ -38,12 +38,22 @@ export function WidgetPicker({ onClose }: { onClose: () => void }) {
         transition={{ type: "spring", stiffness: 260, damping: 32 }}
         className="glass glass-strong relative h-[86vh] w-full max-w-[1100px] rounded-t-[32px]"
       >
-        <button onClick={onClose} title="Close" className="absolute top-5 right-5 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-ink-dim hover:bg-white/20 hover:text-ink">
-          <X size={16} />
-        </button>
+        <div className="absolute top-5 right-5 z-10 flex items-center gap-2">
+          {selected.length > 1 && (
+            <button
+              onClick={() => window.dispatchEvent(new Event("space:arrange-widgets"))}
+              className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-[13px] font-medium text-ink/90 hover:bg-white/20"
+            >
+              <Move size={14} /> Arrange on desktop
+            </button>
+          )}
+          <button onClick={onClose} title="Close" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-ink-dim hover:bg-white/20 hover:text-ink">
+            <X size={16} />
+          </button>
+        </div>
         <div className="scroll-thin h-full overflow-y-auto px-14 pt-12 pb-16">
           <h1 className="mb-1 text-[40px] font-semibold tracking-tight">Select up to {MAX_WIDGETS} widgets</h1>
-          <p className="mb-10 text-[14px] text-ink-dim">{selected.length} selected · they show on the desktop in the order you pick them</p>
+          <p className="mb-10 text-[14px] text-ink-dim">{selected.length} of {MAX_WIDGETS} selected · rearrange them on the desktop afterwards</p>
           {WIDGET_GROUPS.map((g) => {
             const ids = Object.keys(WIDGETS).filter((id) => WIDGETS[id].group === g.name);
             if (!ids.length) return null;

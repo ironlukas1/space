@@ -1,4 +1,4 @@
-import { clipElement, coveredByWindow, effectiveOpacity, glassEntries, setGlassActive } from "../../glass/registry";
+import { clipElement, coveredByWindow, effectiveOpacity, glassEntries, glassState, setGlassActive } from "../../glass/registry";
 import { GLASS_FRAG, IMAGE_FRAG, MAX_GLASS, QUAD_VERT, SCENE_FRAG } from "./shaders";
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
@@ -45,6 +45,8 @@ export class SceneRenderer {
   private quality = 0.85;
   private slowFrames = 0;
   private lastFrame = 0;
+  private focus = 0;
+  private lastTick = 0;
   private arrays = {
     rect: new Float32Array(MAX_GLASS * 4),
     shape: new Float32Array(MAX_GLASS * 4),
@@ -67,7 +69,7 @@ export class SceneRenderer {
     this.gl = gl;
     this.scene = compile(gl, QUAD_VERT, SCENE_FRAG, ["uRes", "uTime", "uMouse", "uScene"]);
     this.imageProg = compile(gl, QUAD_VERT, IMAGE_FRAG, ["uImg", "uRes", "uImgSize", "uMouse"]);
-    this.glass = compile(gl, QUAD_VERT, GLASS_FRAG, ["uScene", "uCss", "uDpr", "uCount", "uRect", "uShape", "uTint", "uFx", "uFx2", "uClip"]);
+    this.glass = compile(gl, QUAD_VERT, GLASS_FRAG, ["uScene", "uCss", "uDpr", "uCount", "uRect", "uShape", "uTint", "uFx", "uFx2", "uClip", "uFocus", "uTime", "uStars"]);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -191,14 +193,14 @@ export class SceneRenderer {
         continue;
       }
       delete entry.el.dataset.glassFallback;
-      const opacity = effectiveOpacity(entry.el);
+      const opacity = effectiveOpacity(entry.el) * (o.focusLayer ? 1 : 1 - this.focus);
       if (opacity <= 0.01) continue;
       const i = count * 4;
       a.rect.set([r.left, r.top, r.width, r.height], i);
       a.shape.set([o.radius, o.bezel ?? Math.min(26, Math.min(r.width, r.height) * 0.42), o.refraction ?? 0.9, o.frost ?? 0.6], i);
       a.tint.set(o.tint ?? [0.08, 0.1, 0.16, 0.12], i);
-      a.fx.set([opacity, o.specular ?? 1, o.shadow ?? 0.5, o.chroma ?? 0.12], i);
-      a.fx2.set([o.magnify ?? 0.02, 0, 0, 0], i);
+      a.fx.set([opacity, o.specular ?? 1, o.shadow ?? 0.5, o.chroma ?? 0.22], i);
+      a.fx2.set([o.magnify ?? 0.03, 0, 0, 0], i);
       if (entry.clipEl === undefined) entry.clipEl = clipElement(entry.el);
       const c = entry.clipEl?.getBoundingClientRect();
       a.clip.set(c ? [c.left, c.top, c.width, c.height] : [-1e4, -1e4, 2e4, 2e4], i);
@@ -213,11 +215,19 @@ export class SceneRenderer {
     const gl = this.gl;
     if (this.dirty || this.canvas.width !== Math.round(innerWidth * this.css.dpr)) this.resize();
 
+    const tick = this.lastTick ? Math.min(now - this.lastTick, 100) : 16;
+    this.lastTick = now;
+    const focusTarget = glassState.focus;
+    if (Math.abs(focusTarget - this.focus) > 0.002) this.focus += (focusTarget - this.focus) * (1 - Math.exp(-tick / 70));
+    else this.focus = focusTarget;
+
     const sceneInterval = this.paused ? 1000 : 1000 / 30;
     const renderScene = now - this.lastScene >= sceneInterval;
+    const shooting = !this.paused && !this.imageUrl && this.sceneId !== 2 && (this.time / 9) % 1 < 0.125;
     const { count, sig } = this.collectGlass();
-    if (!renderScene && sig === this.lastSig) return;
-    this.lastSig = sig;
+    const fullSig = `${sig}|${this.focus.toFixed(3)}`;
+    if (!renderScene && !shooting && fullSig === this.lastSig) return;
+    this.lastSig = fullSig;
 
     if (renderScene) {
       const gap = this.lastFrame ? now - this.lastFrame : 0;
@@ -273,6 +283,9 @@ export class SceneRenderer {
     gl.uniform4fv(u.uFx, this.arrays.fx);
     gl.uniform4fv(u.uFx2, this.arrays.fx2);
     gl.uniform4fv(u.uClip, this.arrays.clip);
+    gl.uniform1f(u.uFocus, this.focus);
+    gl.uniform1f(u.uTime, this.time + (this.paused ? 0 : Math.min(now - this.lastScene, 100) / 1000));
+    gl.uniform1i(u.uStars, this.imageUrl || this.sceneId === 2 ? 0 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

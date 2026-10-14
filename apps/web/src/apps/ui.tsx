@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { motion } from "motion/react";
+import { useId, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export function Button({
   variant = "default",
@@ -43,16 +44,25 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (v: T) => void }) {
+  const id = useId();
   return (
-    <div className="inline-flex rounded-lg bg-white/[0.07] p-0.5">
+    <div className="inline-flex rounded-full bg-black/25 p-[3px] shadow-[inset_0_1px_3px_rgb(0_0_0/.4),inset_0_0_0_1px_rgb(255_255_255/.06)]">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`h-7 rounded-md px-3 text-[12px] font-medium transition-colors ${value === o.value ? "bg-white/[0.16] text-ink shadow" : "text-ink-dim hover:text-ink"}`}
+          className={`relative flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors ${value === o.value ? "text-ink" : "text-ink-dim hover:text-ink"}`}
         >
-          {o.label}
+          {value === o.value && (
+            <motion.span
+              layoutId={`seg-${id}`}
+              className="absolute inset-0 rounded-full bg-gradient-to-b from-white/[0.22] to-white/[0.1] shadow-[0_4px_12px_-3px_rgb(0_0_0/.5),inset_0_1px_0_rgb(255_255_255/.3)]"
+              transition={{ type: "spring", stiffness: 480, damping: 36 }}
+            />
+          )}
+          {o.icon && <span className="relative">{o.icon}</span>}
+          <span className="relative">{o.label}</span>
         </button>
       ))}
     </div>
@@ -74,14 +84,14 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
 
 export function Sidebar<T extends string>({ items, value, onChange }: { items: { value: T; label: string; icon: ReactNode }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <nav className="flex w-[200px] shrink-0 flex-col gap-0.5 border-r border-white/[0.07] bg-black/10 p-2.5">
+    <nav className="sidebar-panel m-2 mr-0 flex w-[196px] shrink-0 flex-col gap-0.5 rounded-[18px] p-2">
       {items.map((i) => (
         <button
           key={i.value}
           onClick={() => onChange(i.value)}
-          className={`flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${value === i.value ? "bg-white/[0.12] text-ink" : "text-ink-dim hover:bg-white/[0.05] hover:text-ink"}`}
+          className={`flex h-8 items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors ${value === i.value ? "bg-white/[0.13] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/.08)]" : "text-ink-dim hover:bg-white/[0.06] hover:text-ink"}`}
         >
-          <span className="opacity-90">{i.icon}</span>
+          <span className={value === i.value ? "text-accent" : "opacity-90"}>{i.icon}</span>
           {i.label}
         </button>
       ))}

@@ -1,4 +1,4 @@
-import { Bell, Search } from "lucide-react";
+import { Bell, ExternalLink, Info, LogOut, Maximize2, Minus, RotateCw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { pct } from "../lib/format";
 import { useOverview } from "../lib/overview";
@@ -31,16 +31,39 @@ export function TopBar({ onSpotlight, onLogout, onNotifications, unread }: { onS
         className="flex items-center gap-1.5 font-semibold tracking-tight"
         onClick={(e) =>
           showMenu({ clientX: e.currentTarget.getBoundingClientRect().left, clientY: 30 }, [
-            { label: "About space", onClick: () => window.dispatchEvent(new CustomEvent("space:open", { detail: "settings" })) },
+            { label: "About space", icon: Info, onClick: () => window.dispatchEvent(new CustomEvent("space:open", { detail: { key: "settings", props: { page: "about" } } })) },
             "sep",
-            { label: "Log out", onClick: onLogout },
+            { label: "Log out", icon: LogOut, onClick: onLogout },
           ])
         }
       >
         <img src="/favicon.svg" alt="" className="h-[15px] w-[15px]" />
         space
       </button>
-      <span className="font-medium text-ink/90">{title}</span>
+      {focused && (
+        <button
+          className="rounded-md px-1.5 py-0.5 font-semibold text-ink/95 hover:bg-white/10"
+          onClick={(e) => {
+            const wm = useWm.getState();
+            const desc = findDesc(focused.key, apps);
+            showMenu({ clientX: e.currentTarget.getBoundingClientRect().left, clientY: 30 }, [
+              ...(desc?.href
+                ? [
+                    { label: "Reload", icon: RotateCw, onClick: () => wm.reload(focused.id) },
+                    { label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener") },
+                    "sep" as const,
+                  ]
+                : []),
+              { label: "Minimize", icon: Minus, onClick: () => wm.minimize(focused.id) },
+              { label: focused.mode === "max" ? "Restore size" : "Zoom", icon: Maximize2, onClick: () => wm.setMode(focused.id, focused.mode === "max" ? "normal" : "max") },
+              "sep",
+              { label: `Close ${title}`, icon: X, onClick: () => wm.close(focused.id) },
+            ]);
+          }}
+        >
+          {title}
+        </button>
+      )}
       <div className="ml-auto flex items-center gap-3.5 text-ink/85">
         <span className="tabular-nums text-ink-dim" title="CPU">
           CPU {pct(o?.live?.cpu.percent)}

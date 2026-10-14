@@ -1,9 +1,10 @@
 import { AnimatePresence, motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { AppWindow, ExternalLink, Info, Pin, PinOff, X } from "lucide-react";
 import { launch, openAppInfo, useAllApps, type AppDesc } from "../apps/registry";
 import { LiquidGlass } from "../glass/LiquidGlass";
-import { LaunchpadIcon } from "../icons/BuiltinIcons";
+import { BuiltinIcon } from "../icons/packs";
 import { usePrefs } from "../lib/prefs";
 import { dockRects, useWm } from "../wm/store";
 import { useMenu } from "./ContextMenu";
@@ -32,7 +33,7 @@ export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
       onMouseLeave={() => mouseX.set(Infinity)}
     >
       <LiquidGlass radius={26} bezel={24} refraction={1.15} frost={0.35} chroma={0.2} shadow={0.6} overWindows tint={[0.07, 0.08, 0.14, 0.14]} className="flex h-[70px] items-end gap-[6px] px-[10px] pb-[9px]">
-        <DockIcon mouseX={mouseX} label="Launchpad" icon={<LaunchpadIcon />} onClick={onLaunchpad} />
+        <DockIcon mouseX={mouseX} label="Launchpad" icon={<BuiltinIcon app="launchpad" />} onClick={onLaunchpad} />
         {pinned.map((d) => (
           <DockApp key={d.key} desc={d} mouseX={mouseX} />
         ))}
@@ -65,15 +66,15 @@ function DockApp({ desc, mouseX }: { desc: AppDesc; mouseX: MotionValue<number> 
 
   const onContext = (e: React.MouseEvent) =>
     showMenu(e, [
-      { label: running ? "Show" : "Open", onClick },
-      ...(desc.href ? [{ label: "Open in new tab", onClick: () => window.open(desc.href!, "_blank", "noopener") }] : []),
-      ...(desc.app ? [{ label: "Info, logs & settings", onClick: () => openAppInfo(desc.app!) }] : []),
+      { label: running ? "Show" : "Open", icon: AppWindow, onClick },
+      ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener") }] : []),
+      ...(desc.app ? [{ label: "Info, logs & settings", icon: Info, onClick: () => openAppInfo(desc.app!) }] : []),
       "sep" as const,
       pins.includes(desc.key)
-        ? { label: "Remove from Dock", onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }
-        : { label: "Keep in Dock", onClick: () => setPrefs({ dock: [...pins, desc.key] }) },
+        ? { label: "Remove from Dock", icon: PinOff, onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }
+        : { label: "Keep in Dock", icon: Pin, onClick: () => setPrefs({ dock: [...pins, desc.key] }) },
       ...(running
-        ? ["sep" as const, { label: "Quit", onClick: () => wins.forEach((w) => useWm.getState().close(w.id)) }]
+        ? ["sep" as const, { label: "Quit", icon: X, onClick: () => wins.forEach((w) => useWm.getState().close(w.id)) }]
         : []),
     ]);
 
@@ -168,7 +169,10 @@ function DockIcon({
         )}
       </AnimatePresence>
       <motion.div animate={bounce} className="h-full w-full" style={{ opacity: dim ? 0.55 : 1, filter: dim ? "grayscale(.6)" : undefined }}>
-        <div className="h-full w-full drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)]">{icon}</div>
+        <div className="relative h-full w-full">
+          <span className="pointer-events-none absolute inset-x-[10%] -bottom-[10%] h-[30%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(0_0_0/.45),transparent)]" />
+          <div className="relative h-full w-full">{icon}</div>
+        </div>
       </motion.div>
       {running && <span className="absolute -bottom-[7px] h-[4px] w-[4px] rounded-full bg-white/85 shadow-[0_0_6px_rgb(255_255_255/0.8)]" />}
     </motion.button>

@@ -9,6 +9,7 @@ export type GlassOptions = {
   chroma?: number;
   magnify?: number;
   overWindows?: boolean;
+  focusLayer?: boolean;
 };
 
 export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number; clipEl?: HTMLElement | null };
@@ -17,7 +18,12 @@ const entries = new Set<GlassEntry>();
 let order = 0;
 let listeners: (() => void)[] = [];
 
-export const glassState = { active: false };
+export const glassState = { active: false, focus: 0 };
+
+export function setGlassFocus(on: boolean) {
+  glassState.focus = on ? 1 : 0;
+  document.documentElement.dataset.focus = on ? "1" : "0";
+}
 
 export function registerGlass(el: HTMLElement, opts: GlassOptions) {
   const entry = { el, opts, order: ++order };

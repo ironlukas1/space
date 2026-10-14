@@ -92,6 +92,19 @@ export default function Files({ props }: BuiltinProps) {
     });
   }, []);
 
+  const firstProps = useRef(true);
+  useEffect(() => {
+    if (firstProps.current) {
+      firstProps.current = false;
+      return;
+    }
+    if (props?.root) go({ root: props.root as string, path: (props.path as string) ?? "" });
+  }, [props]);
+
+  useEffect(() => {
+    if (entries && props?.select && entries.some((e) => e.name === props.select)) setSelected(new Set([props.select as string]));
+  }, [entries]);
+
   const load = useCallback(async () => {
     if (!loc) return;
     setError(null);
@@ -330,7 +343,7 @@ export default function Files({ props }: BuiltinProps) {
 
   return (
     <div className="absolute inset-0 flex outline-none" tabIndex={0} onKeyDown={onKey} ref={box}>
-      <nav className="flex w-[190px] shrink-0 flex-col gap-0.5 border-r border-white/[0.07] bg-black/15 p-2.5">
+      <nav className="sidebar-panel m-2 mr-0 flex w-[190px] shrink-0 flex-col gap-0.5 rounded-[18px] p-2">
         <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">Locations</div>
         {roots.map((r) => {
           const Icon = ROOT_ICONS[r.icon] ?? HardDrive;
@@ -346,9 +359,9 @@ export default function Files({ props }: BuiltinProps) {
               }}
               onDragLeave={() => setDragOver(null)}
               onDrop={(e) => dropInto(e, r.id, "")}
-              className={`flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors disabled:opacity-35 ${active ? "bg-white/[0.12] text-ink" : "text-ink-dim hover:bg-white/[0.05] hover:text-ink"} ${dragOver === `root:${r.id}` ? "ring-2 ring-accent" : ""}`}
+              className={`flex h-8 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] transition-colors disabled:opacity-35 ${active ? "bg-white/[0.13] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/.08)]" : "text-ink-dim hover:bg-white/[0.06] hover:text-ink"} ${dragOver === `root:${r.id}` ? "ring-2 ring-accent" : ""}`}
             >
-              <Icon size={15} />
+              <Icon size={15} className={active ? "text-accent" : ""} />
               <span className="truncate">{r.name}</span>
             </button>
           );
@@ -356,7 +369,7 @@ export default function Files({ props }: BuiltinProps) {
         <div className="mt-auto" />
         <button
           onClick={() => go({ root: loc.root, path: "", trash: true })}
-          className={`flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] ${loc.trash ? "bg-white/[0.12] text-ink" : "text-ink-dim hover:bg-white/[0.05] hover:text-ink"}`}
+          className={`flex h-8 items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] ${loc.trash ? "bg-white/[0.13] text-ink" : "text-ink-dim hover:bg-white/[0.06] hover:text-ink"}`}
         >
           <Trash2 size={15} /> Trash
           <span className="ml-auto truncate text-[11px] text-ink-faint">{root?.name}</span>
@@ -364,19 +377,21 @@ export default function Files({ props }: BuiltinProps) {
       </nav>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] px-3">
-          <Button variant="ghost" className="w-8 px-0" disabled={history.index <= 0} onClick={() => setHistory((h) => ({ ...h, index: h.index - 1 }))}>
-            <ArrowLeft size={15} />
-          </Button>
-          <Button
-            variant="ghost"
-            className="w-8 px-0"
-            disabled={history.index >= history.stack.length - 1}
-            onClick={() => setHistory((h) => ({ ...h, index: h.index + 1 }))}
-          >
-            <ArrowRight size={15} />
-          </Button>
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[13px]">
+        <div className="flex h-14 shrink-0 items-center gap-2 px-3">
+          <div className="toolbar-group">
+            <Button variant="ghost" className="w-8 rounded-full px-0" disabled={history.index <= 0} onClick={() => setHistory((h) => ({ ...h, index: h.index - 1 }))}>
+              <ArrowLeft size={15} />
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-8 rounded-full px-0"
+              disabled={history.index >= history.stack.length - 1}
+              onClick={() => setHistory((h) => ({ ...h, index: h.index + 1 }))}
+            >
+              <ArrowRight size={15} />
+            </Button>
+          </div>
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[14px]">
             <button className="shrink-0 rounded-md px-1.5 py-1 font-medium hover:bg-white/[0.07]" onClick={() => go({ root: loc.root, path: "", trash: loc.trash })}>
               {loc.trash ? `Trash · ${root?.name}` : root?.name}
             </button>
@@ -400,7 +415,7 @@ export default function Files({ props }: BuiltinProps) {
           </div>
           {!loc.trash && (
             <>
-              <div className="flex h-8 w-[200px] items-center gap-2 rounded-lg bg-white/[0.07] px-2.5">
+              <div className="toolbar-group w-[210px] gap-2 px-3">
                 <Search size={13} className="shrink-0 text-ink-faint" />
                 <input
                   value={search}
@@ -415,24 +430,30 @@ export default function Files({ props }: BuiltinProps) {
                   </button>
                 )}
               </div>
-              <Button variant="ghost" className="w-8 px-0" title="New folder" onClick={newFolder}>
-                <FolderPlus size={15} />
-              </Button>
-              <Button variant="ghost" className="w-8 px-0" title="Upload files" onClick={() => fileInput.current?.click()}>
-                <Upload size={15} />
-              </Button>
-              <Button
-                variant="ghost"
-                className="w-8 px-0"
-                title={view === "grid" ? "List view" : "Icon view"}
-                onClick={() => {
-                  const next = view === "grid" ? "list" : "grid";
-                  setView(next);
-                  localStorage.setItem("space:files-view", next);
-                }}
-              >
-                {view === "grid" ? <List size={15} /> : <LayoutGrid size={15} />}
-              </Button>
+              <div className="toolbar-group">
+                {(["grid", "list"] as const).map((v) => (
+                  <Button
+                    key={v}
+                    variant="ghost"
+                    className={`w-8 rounded-full px-0 ${view === v ? "bg-white/[0.14] text-ink" : ""}`}
+                    title={v === "grid" ? "Icon view" : "List view"}
+                    onClick={() => {
+                      setView(v);
+                      localStorage.setItem("space:files-view", v);
+                    }}
+                  >
+                    {v === "grid" ? <LayoutGrid size={15} /> : <List size={15} />}
+                  </Button>
+                ))}
+              </div>
+              <div className="toolbar-group">
+                <Button variant="ghost" className="w-8 rounded-full px-0" title="New folder" onClick={newFolder}>
+                  <FolderPlus size={15} />
+                </Button>
+                <Button variant="ghost" className="w-8 rounded-full px-0" title="Upload files" onClick={() => fileInput.current?.click()}>
+                  <Upload size={15} />
+                </Button>
+              </div>
             </>
           )}
           {loc.trash && trash.length > 0 && (

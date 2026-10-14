@@ -1,6 +1,8 @@
 import { Bell, Image, Info, Monitor, Palette, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { WallpaperPage } from "./WallpaperPage";
+import { ICON_APPS, ICON_PACKS, PackIcon } from "../../icons/packs";
+import { MAX_WIDGETS } from "../../desktop/Widgets";
 import { api } from "../../lib/api";
 import { duration } from "../../lib/format";
 import { useNotify } from "../../lib/notify";
@@ -61,6 +63,45 @@ function Appearance() {
           <Toggle checked={prefs.reduceMotion} onChange={(reduceMotion) => prefs.set({ reduceMotion })} />
         </Row>
       </Section>
+      <Section title="App icons">
+        <p className="mb-3 text-[12px] text-ink-dim">Icon packs for space's own apps: Files, Live Monitor, Terminal, Machines, Settings and Launchpad.</p>
+        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+          {ICON_PACKS.map((p) => {
+            const active = prefs.iconPack === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() => prefs.set({ iconPack: p.id })}
+                className={`rounded-[16px] p-3 text-left transition ${active ? "bg-accent/15 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-white/[0.04] hover:bg-white/[0.07]"}`}
+              >
+                <div className="mb-2.5 flex gap-2">
+                  {ICON_APPS.map((app) => (
+                    <span key={app} className="h-10 w-10">
+                      <PackIcon pack={p.id} app={app} hue={prefs.iconHue} />
+                    </span>
+                  ))}
+                </div>
+                <div className="text-[13px] font-medium">{p.name}</div>
+                <div className="text-[12px] text-ink-faint">{p.hint}</div>
+              </button>
+            );
+          })}
+        </div>
+        {prefs.iconPack === "custom" && (
+          <Row label="Custom colour" hint="Drag to pick the hue of the generated pack.">
+            <input
+              type="range"
+              min={0}
+              max={359}
+              value={prefs.iconHue}
+              onChange={(e) => usePrefs.setState({ iconHue: Number(e.target.value) })}
+              onPointerUp={(e) => prefs.set({ iconHue: Number((e.target as HTMLInputElement).value) })}
+              onKeyUp={(e) => prefs.set({ iconHue: Number((e.target as HTMLInputElement).value) })}
+              className="hue-slider w-[220px]"
+            />
+          </Row>
+        )}
+      </Section>
     </>
   );
 }
@@ -68,10 +109,13 @@ function Appearance() {
 function DesktopPage() {
   return (
     <Section title="Widgets">
-      <Row label="Desktop widgets" hint="Pick up to 3, like on Umbrel. Also on the desktop's right-click menu.">
+      <Row label="Desktop widgets" hint={`Pick up to ${MAX_WIDGETS}. Also on the desktop's right-click menu.`}>
         <Button variant="primary" onClick={() => window.dispatchEvent(new Event("space:edit-widgets"))}>
           Edit widgets
         </Button>
+      </Row>
+      <Row label="Arrange widgets" hint="Drag widgets into a new order right on the desktop, or remove them.">
+        <Button onClick={() => window.dispatchEvent(new Event("space:arrange-widgets"))}>Arrange</Button>
       </Row>
       <p className="mt-3 text-[12px] text-ink-faint">Dock apps: right-click an app and choose Keep in Dock or Remove from Dock.</p>
     </Section>

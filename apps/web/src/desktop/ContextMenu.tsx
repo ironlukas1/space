@@ -1,8 +1,9 @@
+import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { create } from "zustand";
 
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean } | "sep";
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; icon?: LucideIcon } | "sep";
 
 type MenuState = {
   menu: { x: number; y: number; items: MenuItem[] } | null;
@@ -36,27 +37,31 @@ export function ContextMenuLayer() {
     };
   }, [menu]);
 
-  const width = 220;
-  const height = menu ? menu.items.reduce((h, i) => h + (i === "sep" ? 9 : 30), 12) : 0;
-  const x = menu ? Math.min(menu.x, innerWidth - width - 8) : 0;
-  const y = menu ? (menu.y + height > innerHeight - 8 ? menu.y - height : menu.y) : 0;
+  const width = 232;
+  const height = menu ? menu.items.reduce((h, i) => h + (i === "sep" ? 11 : 32), 12) : 0;
+  const flipX = menu ? menu.x + width > innerWidth - 8 : false;
+  const flipY = menu ? menu.y + height > innerHeight - 8 : false;
+  const x = menu ? (flipX ? Math.max(8, menu.x - width) : menu.x) : 0;
+  const y = menu ? (flipY ? Math.max(8, menu.y - height) : menu.y) : 0;
+  const hasIcons = menu?.items.some((i) => i !== "sep" && i.icon);
 
   return (
     <AnimatePresence>
       {menu && (
         <motion.div
           key={`${menu.x},${menu.y}`}
-          initial={{ opacity: 0, scale: 0.96 }}
+          initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.1 } }}
-          transition={{ duration: 0.12 }}
+          exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.12 } }}
+          transition={{ type: "spring", stiffness: 520, damping: 34, mass: 0.7 }}
           onPointerDown={(e) => e.stopPropagation()}
-          className="glass glass-strong fixed rounded-xl p-1.5 text-[13px]"
-          style={{ left: x, top: y, width, zIndex: 200000, transformOrigin: "top left" }}
+          onContextMenu={(e) => e.preventDefault()}
+          className="glass-menu fixed rounded-[18px] p-1.5 text-[13px]"
+          style={{ left: x, top: y, width, zIndex: 200000, transformOrigin: `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}` }}
         >
           {menu.items.map((item, i) =>
             item === "sep" ? (
-              <div key={i} className="mx-2 my-1 h-px bg-white/10" />
+              <div key={i} className="mx-2.5 my-[5px] h-px bg-white/[0.12]" />
             ) : (
               <button
                 key={i}
@@ -65,8 +70,9 @@ export function ContextMenuLayer() {
                   hide();
                   item.onClick();
                 }}
-                className={`flex h-[30px] w-full items-center rounded-md px-2.5 text-left transition-colors hover:bg-accent/80 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent ${item.danger ? "text-bad" : "text-ink"}`}
+                className={`group flex h-8 w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left font-medium transition-colors duration-75 hover:bg-accent/85 hover:text-white hover:shadow-[inset_0_1px_0_rgb(255_255_255/.25)] disabled:opacity-40 disabled:hover:bg-transparent ${item.danger ? "text-[#ff8f8f] hover:bg-bad/85" : "text-ink/95"}`}
               >
+                {hasIcons && <span className="flex w-4 justify-center opacity-80 group-hover:opacity-100">{item.icon && <item.icon size={15} strokeWidth={1.9} />}</span>}
                 {item.label}
               </button>
             ),
