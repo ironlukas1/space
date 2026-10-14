@@ -1,7 +1,9 @@
-import { chownSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chownSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { config, hostCommand } from "./config";
 import { notify } from "./notifications";
+import { findOs, VIRTIO_WIN, bedrockScript, type Hw, type Source } from "./vm-catalog";
+import { captureFrame } from "./vnc-capture";
 
 const VM_DIR = process.env.SPACE_VM_DIR ?? "/mnt/models2/vms";
 export const DIRS = { disks: join(VM_DIR, "disks"), isos: join(VM_DIR, "isos"), work: join(VM_DIR, ".space") };
@@ -36,163 +38,33 @@ function checkName(name: string) {
   if (!NAME.test(name)) throw new Error("Names use lowercase letters, digits and dashes (max 31)");
 }
 
-// ---------- presets ----------
+const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-type Family = "linux" | "windows" | "haos";
-export type Preset = {
-  id: string;
-  name: string;
-  family: Family;
-  description: string;
-  defaults: { cpus: number; memoryGB: number; diskGB: number };
-  resolve?: () => Promise<{ url: string; file: string }>;
-};
+// ---------- GPU for 3D acceleration ----------
 
-async function listing(url: string): Promise<string> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-  return res.text();
+let renderNode: string | null | undefined;
+
+function glRenderNode(): string | null {
+  if (renderNode !== undefined) return renderNode;
+  renderNode = null;
+  try {
+    const dir = `${HOST_ROOT}/dev/dri/by-path`;
+    const nodes = readdirSync(dir)
+      .filter((n) => n.endsWith("-render"))
+      .map((n) => {
+        const dev = basename(readlinkSync(join(dir, n)));
+        const vendor = readFileSync(`/sys/class/drm/${dev}/device/vendor`, "utf8").trim();
+        return { path: `/dev/dri/by-path/${n}`, vendor };
+      });
+    renderNode = (nodes.find((n) => n.vendor === "0x8086") ?? nodes.find((n) => n.vendor === "0x1002"))?.path ?? null;
+  } catch {}
+  return renderNode;
 }
 
-function newest(names: string[]) {
-  return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-}
-
-async function ubuntu(kind: "live-server" | "desktop") {
-  const index = await listing("https://releases.ubuntu.com/");
-  const lts = newest([...index.matchAll(/href="(\d{2}\.04(?:\.\d+)?)\/"/g)].map((m) => m[1]))!;
-  const dir = `https://releases.ubuntu.com/${lts}/`;
-  const html = await listing(dir);
-  const file = newest([...html.matchAll(new RegExp(`href="(ubuntu-[\\d.]+-${kind}-amd64\\.iso)"`, "g"))].map((m) => m[1]));
-  if (!file) throw new Error(`No Ubuntu ${kind} ISO found in ${dir}`);
-  return { url: dir + file, file };
-}
-
-export const PRESETS: Preset[] = [
-  {
-    id: "ubuntu-server",
-    name: "Ubuntu Server",
-    family: "linux",
-    description: "Latest LTS, no desktop",
-    defaults: { cpus: 2, memoryGB: 4, diskGB: 32 },
-    resolve: () => ubuntu("live-server"),
-  },
-  {
-    id: "ubuntu-desktop",
-    name: "Ubuntu Desktop",
-    family: "linux",
-    description: "Latest LTS with GNOME",
-    defaults: { cpus: 4, memoryGB: 8, diskGB: 64 },
-    resolve: () => ubuntu("desktop"),
-  },
-  {
-    id: "debian",
-    name: "Debian",
-    family: "linux",
-    description: "Stable, network installer",
-    defaults: { cpus: 2, memoryGB: 4, diskGB: 32 },
-    resolve: async () => {
-      const dir = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/";
-      const file = newest([...(await listing(dir)).matchAll(/href="(debian-[\d.]+-amd64-netinst\.iso)"/g)].map((m) => m[1]));
-      if (!file) throw new Error("No Debian netinst ISO found");
-      return { url: dir + file, file };
-    },
-  },
-  {
-    id: "fedora",
-    name: "Fedora Workstation",
-    family: "linux",
-    description: "Latest release, live installer",
-    defaults: { cpus: 4, memoryGB: 8, diskGB: 64 },
-    resolve: async () => {
-      const root = "https://dl.fedoraproject.org/pub/fedora/linux/releases/";
-      const versions = [...(await listing(root)).matchAll(/href="(\d+)\/"/g)].map((m) => Number(m[1])).sort((a, b) => b - a);
-      for (const v of versions.slice(0, 3)) {
-        const dir = `${root}${v}/Workstation/x86_64/iso/`;
-        try {
-          const file = [...(await listing(dir)).matchAll(/href="(Fedora-Workstation-Live-[^"]+\.iso)"/g)].map((m) => m[1])[0];
-          if (file) return { url: dir + file, file };
-        } catch {}
-      }
-      throw new Error("No Fedora Workstation ISO found");
-    },
-  },
-  {
-    id: "haos",
-    name: "Home Assistant OS",
-    family: "haos",
-    description: "Ready-made disk image, boots straight in",
-    defaults: { cpus: 2, memoryGB: 4, diskGB: 32 },
-    resolve: async () => {
-      const res = await fetch("https://api.github.com/repos/home-assistant/operating-system/releases/latest", { signal: AbortSignal.timeout(15_000) });
-      const rel = (await res.json()) as { assets: { name: string; browser_download_url: string }[] };
-      const asset = rel.assets?.find((a) => /^haos_ova-[\d.]+\.qcow2\.xz$/.test(a.name));
-      if (!asset) throw new Error("No HAOS qcow2 image in the latest release");
-      return { url: asset.browser_download_url, file: asset.name };
-    },
-  },
-  {
-    id: "windows11",
-    name: "Windows 11",
-    family: "windows",
-    description: "UEFI, Secure Boot and TPM 2.0; ISO fetched from Microsoft",
-    defaults: { cpus: 4, memoryGB: 8, diskGB: 80 },
-    resolve: windowsIso,
-  },
-  {
-    id: "custom",
-    name: "Other ISO",
-    family: "linux",
-    description: "Any ISO from VM Storage › isos",
-    defaults: { cpus: 2, memoryGB: 4, diskGB: 32 },
-  },
-];
-
-async function windowsIso(): Promise<{ url: string; file: string }> {
-  const page = "https://www.microsoft.com/en-us/software-download/windows11";
-  const ua = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
-  const html = await (await fetch(page, { headers: { "user-agent": ua }, signal: AbortSignal.timeout(20_000) })).text();
-  const edition = html.match(/<option value="(\d+)">Windows 11/)?.[1];
-  if (!edition) throw new Error("Microsoft's download page changed; download the ISO yourself");
-  const session = crypto.randomUUID();
-  const instance = "560dc9f3-1aa5-4a2f-b63c-9e18f8d0e175";
-  await fetch(`https://vlscppe.microsoft.com/tags?org_id=y6jn8c31&session_id=${session}`, { headers: { "user-agent": ua } }).catch(() => {});
-  const mdt = await (await fetch(`https://ov-df.microsoft.com/mdt.js?instanceId=${instance}&PageId=si&session_id=${session}`, { headers: { "user-agent": ua, referer: page } })).text();
-  const w = mdt.match(/[?&]w=([A-F0-9]+)/)?.[1];
-  const rticks = mdt.match(/rticks="?\+?(\d+)/)?.[1];
-  if (w && rticks)
-    await fetch(`https://ov-df.microsoft.com/?session_id=${session}&CustomerId=${instance}&PageId=si&w=${w}&mdt=${Date.now()}&rticks=${rticks}`, { headers: { "user-agent": ua, referer: page } }).catch(() => {});
-  const api = "https://www.microsoft.com/software-download-connector/api";
-  const json = async (res: Response) => {
-    const body = await res.json();
-    return typeof body === "string" ? JSON.parse(body) : body;
-  };
-  const headers = { "user-agent": ua, referer: page, accept: "application/json" };
-  const skus = (await json(
-    await fetch(`${api}/getskuinformationbyproductedition?profile=606624d44113&ProductEditionId=${edition}&SKU=undefined&friendlyFileName=undefined&Locale=en-US&sessionID=${session}`, { headers }),
-  )) as { Skus?: { Id: string; Language: string }[] };
-  const sku = skus.Skus?.find((s) => s.Language === "English") ?? skus.Skus?.find((s) => s.Language.startsWith("English"));
-  if (!sku) throw new Error("Microsoft didn't offer an English Windows 11 download");
-  const links = (await json(
-    await fetch(`${api}/GetProductDownloadLinksBySku?profile=606624d44113&ProductEditionId=undefined&SKU=${sku.Id}&friendlyFileName=undefined&Locale=en-US&sessionID=${session}`, { headers }),
-  )) as { ProductDownloadOptions?: { Uri: string; DownloadType: number }[]; Errors?: { Value: string }[]; ValidationContainer?: { Errors?: { Value: string }[] } };
-  const link = links.ProductDownloadOptions?.find((o) => /x64/i.test(o.Uri))?.Uri;
-  const why = links.Errors?.[0]?.Value ?? links.ValidationContainer?.Errors?.[0]?.Value;
-  if (!link) throw new Error(`Microsoft refused the automatic download${why ? ` (${why.slice(0, 120)})` : ""}. Download the Windows 11 ISO in your browser and drop it into VM Storage › isos.`);
-  const file = basename(new URL(link).pathname) || "Win11_x64.iso";
-  return { url: link, file };
-}
-
-const VIRTIO_WIN = { url: "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso", file: "virtio-win.iso" };
-
-// ---------- jobs ----------
+// ---------- jobs + downloads ----------
 
 export type Job = { vm: string; step: string; progress: number | null; error: string | null; done: boolean; started: number };
 const jobs = new Map<string, Job>();
-
-export function jobFor(vm: string) {
-  return jobs.get(vm) ?? null;
-}
 
 const downloads = new Map<string, Promise<void>>();
 
@@ -203,7 +75,7 @@ async function download(url: string, dest: string, onProgress: (p: number | null
   const job = (async () => {
     const part = `${dest}.part`;
     const res = await fetch(url, { headers: { "user-agent": "space-vm/1" } });
-    if (!res.ok || !res.body) throw new Error(`Download failed: ${res.status} ${url}`);
+    if (!res.ok || !res.body) throw new Error(`Download failed: ${res.status} ${new URL(url).host}`);
     const total = Number(res.headers.get("content-length")) || 0;
     const writer = Bun.file(part).writer();
     let done = 0;
@@ -228,48 +100,93 @@ async function download(url: string, dest: string, onProgress: (p: number | null
   return job;
 }
 
+async function fetchIso(src: Source, job: Job, label: string): Promise<string> {
+  const archive = join(DIRS.isos, src.file);
+  if (!src.unpack) {
+    job.step = `Downloading ${label}`;
+    await download(src.url, archive, (p) => (job.progress = p));
+    return archive;
+  }
+  if (src.unpack === "zip") {
+    const marker = join(DIRS.work, `${src.file}.iso-name`);
+    if (existsSync(marker)) {
+      const iso = join(DIRS.isos, readFileSync(marker, "utf8").trim());
+      if (existsSync(iso)) return iso;
+    }
+    job.step = `Downloading ${label}`;
+    await download(src.url, archive, (p) => (job.progress = p));
+    job.step = "Unpacking";
+    job.progress = null;
+    const names = (await hostOk(["unzip", "-Z1", archive])).split("\n").filter((n) => /\.iso$/i.test(n));
+    const pick = names.find((n) => !/live/i.test(n)) ?? names[0];
+    if (!pick) throw new Error("No ISO inside the download");
+    await hostOk(["unzip", "-o", "-j", archive, pick, "-d", DIRS.isos], 600_000);
+    writeFileSync(marker, basename(pick));
+    rmSync(archive, { force: true });
+    return join(DIRS.isos, basename(pick));
+  }
+  const iso = archive.replace(/\.(gz|zst|xz)$/, "");
+  if (existsSync(iso)) return iso;
+  job.step = `Downloading ${label}`;
+  await download(src.url, archive, (p) => (job.progress = p));
+  job.step = "Unpacking";
+  job.progress = null;
+  const tool = { gz: "gzip -dc", zst: "zstd -dcq", xz: "xz -dc -T0" }[src.unpack];
+  await hostOk(["sh", "-c", `${tool} ${shq(archive)} > ${shq(`${iso}.part`)} && mv ${shq(`${iso}.part`)} ${shq(iso)}`], 900_000);
+  rmSync(archive, { force: true });
+  return iso;
+}
+
 // ---------- domain XML ----------
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&apos;");
 
-function domainXml(o: { name: string; preset: Preset; cpus: number; memoryGB: number; disk: string; iso: string | null; extraIso: string | null; secureBoot: boolean; tpm: boolean }) {
-  const win = o.preset.family === "windows";
+function domainXml(o: { name: string; os: string; variant: string; cpus: number; memoryGB: number; disk: string; cdroms: string[]; hw: Hw; login: { user: string; password: string } | null }) {
+  const { hw } = o;
+  const win = !!hw.hyperv;
   const mem = Math.round(o.memoryGB * 1024 * 1024);
-  const diskBus = win ? "sata" : "virtio";
-  const cdroms = [o.iso, o.extraIso]
-    .filter(Boolean)
+  const gl = hw.gl ? glRenderNode() : null;
+  const diskDev = { virtio: "vda", sata: "sda", ide: "hda" }[hw.disk];
+  const cdBus = hw.machine === "pc" ? "ide" : "sata";
+  const cdDevs = hw.machine === "pc" ? ["hdc", "hdd"] : ["sdb", "sdc", "sdd"];
+  const cdroms = o.cdroms
     .map(
       (iso, i) => `    <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='${esc(iso!)}'/>
-      <target dev='sd${String.fromCharCode(98 + i)}' bus='sata'/>
+      <source file='${esc(iso)}'/>
+      <target dev='${cdDevs[i]}' bus='${cdBus}'/>
       <readonly/>
     </disk>`,
     )
     .join("\n");
+  const firmware =
+    hw.firmware === "uefi"
+      ? `
+    <loader readonly='yes' secure='${hw.secureBoot ? "yes" : "no"}' type='pflash'>/usr/share/OVMF/${hw.secureBoot ? "OVMF_CODE_4M.ms.fd" : "OVMF_CODE_4M.fd"}</loader>
+    <nvram template='/usr/share/OVMF/${hw.secureBoot ? "OVMF_VARS_4M.ms.fd" : "OVMF_VARS_4M.fd"}'/>`
+      : "";
+  const modern = hw.machine === "q35";
   return `<domain type='kvm'>
   <name>${esc(o.name)}</name>
   <metadata>
     <space:vm xmlns:space='https://space.example.com/vm/1'>
-      <space:preset>${esc(o.preset.id)}</space:preset>
-      <space:created>${new Date().toISOString()}</space:created>
+      <space:preset>${esc(o.os)}</space:preset>
+      <space:variant>${esc(o.variant)}</space:variant>
+      <space:created>${new Date().toISOString()}</space:created>${o.login ? `\n      <space:login user='${esc(o.login.user)}' password='${esc(o.login.password)}'/>` : ""}
     </space:vm>
   </metadata>
   <memory unit='KiB'>${mem}</memory>
   <currentMemory unit='KiB'>${mem}</currentMemory>
   <vcpu placement='static'>${o.cpus}</vcpu>
   <os>
-    <type arch='x86_64' machine='q35'>hvm</type>
-    <loader readonly='yes' secure='${o.secureBoot ? "yes" : "no"}' type='pflash'>/usr/share/OVMF/${o.secureBoot ? "OVMF_CODE_4M.ms.fd" : "OVMF_CODE_4M.fd"}</loader>
-    <nvram template='/usr/share/OVMF/${o.secureBoot ? "OVMF_VARS_4M.ms.fd" : "OVMF_VARS_4M.fd"}'/>
+    <type arch='x86_64' machine='${hw.machine}'>hvm</type>${firmware}
     <boot dev='hd'/>
     <boot dev='cdrom'/>
     <bootmenu enable='no'/>
   </os>
   <features>
     <acpi/>
-    <apic/>
-    <smm state='on'/>${
+    <apic/>${hw.firmware === "uefi" ? "\n    <smm state='on'/>" : ""}${
       win
         ? `
     <hyperv mode='custom'>
@@ -280,6 +197,8 @@ function domainXml(o: { name: string; preset: Preset; cpus: number; memoryGB: nu
       <synic state='on'/>
       <stimer state='on'/>
       <frequencies state='on'/>
+      <tlbflush state='on'/>
+      <ipi state='on'/>
     </hyperv>`
         : ""
     }
@@ -301,114 +220,166 @@ function domainXml(o: { name: string; preset: Preset; cpus: number; memoryGB: nu
   </pm>
   <devices>
     <disk type='file' device='disk'>
-      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/>
       <source file='${esc(o.disk)}'/>
-      <target dev='${diskBus === "virtio" ? "vda" : "sda"}' bus='${diskBus}'/>
+      <target dev='${diskDev}' bus='${hw.disk}'/>
     </disk>
-${cdroms}
-    <controller type='usb' model='qemu-xhci' ports='15'/>
+${cdroms}${
+    hw.tablet
+      ? `
+    <controller type='usb' model='qemu-xhci' ports='15'/>`
+      : ""
+  }${
+    hw.net !== "none"
+      ? `
     <interface type='network'>
       <source network='default'/>
-      <model type='${win ? "e1000e" : "virtio"}'/>
-    </interface>
-    <channel type='unix'>
-      <target type='virtio' name='org.qemu.guest_agent.0'/>
-    </channel>
+      <model type='${hw.net}'/>
+    </interface>`
+      : ""
+  }
     <serial type='pty'>
       <target type='isa-serial' port='0'/>
     </serial>
     <console type='pty'>
       <target type='serial' port='0'/>
-    </console>
-    <input type='tablet' bus='usb'/>
+    </console>${
+      modern
+        ? `
+    <channel type='unix'>
+      <target type='virtio' name='org.qemu.guest_agent.0'/>
+    </channel>`
+        : ""
+    }${hw.tablet ? "\n    <input type='tablet' bus='usb'/>" : ""}
     <input type='keyboard' bus='ps2'/>
+    <input type='mouse' bus='ps2'/>
     <graphics type='vnc'>
       <listen type='socket'/>
-    </graphics>
+    </graphics>${gl ? `\n    <graphics type='egl-headless'>\n      <gl rendernode='${esc(gl)}'/>\n    </graphics>` : ""}
     <video>
-      <model type='${win ? "bochs" : "virtio"}' heads='1' primary='yes'/>
+      <model type='${hw.video}' heads='1' primary='yes'${gl ? "><acceleration accel3d='yes'/></model>" : "/>"}
     </video>${
-      o.tpm
+      hw.tpm
         ? `
     <tpm model='tpm-crb'>
       <backend type='emulator' version='2.0'/>
     </tpm>`
         : ""
-    }
+    }${
+      modern
+        ? `
     <memballoon model='virtio'/>
     <rng model='virtio'>
       <backend model='random'>/dev/urandom</backend>
-    </rng>
+    </rng>`
+        : "\n    <memballoon model='none'/>"
+    }
   </devices>
 </domain>
 `;
 }
 
+async function cloudSeed(name: string, login: { user: string; password: string }, mode: "plain" | "bedrock") {
+  const dir = join(DIRS.work, `${name}-seed`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const runcmd: string[] = [];
+  if (mode === "bedrock") {
+    const br = await bedrockScript();
+    runcmd.push(
+      `  - [sh, -c, "curl -fsSL -o /root/bedrock.sh ${br.url} && printf 'Not reversible!\\\\n' | sh /root/bedrock.sh --hijack > /var/log/bedrock-hijack.log 2>&1 && reboot"]`,
+    );
+  }
+  const userData = `#cloud-config
+hostname: ${name}
+users:
+  - name: ${login.user}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    groups: [sudo]
+    lock_passwd: false
+    plain_text_passwd: ${JSON.stringify(login.password)}
+ssh_pwauth: true
+${runcmd.length ? `runcmd:\n${runcmd.join("\n")}\n` : ""}`;
+  writeFileSync(join(dir, "user-data"), userData);
+  writeFileSync(join(dir, "meta-data"), `instance-id: ${name}-${crypto.randomUUID().slice(0, 8)}\nlocal-hostname: ${name}\n`);
+  const iso = join(DIRS.disks, `${name}-seed.iso`);
+  await hostOk(["genisoimage", "-quiet", "-output", iso, "-volid", "cidata", "-joliet", "-rock", join(dir, "user-data"), join(dir, "meta-data")]);
+  rmSync(dir, { recursive: true, force: true });
+  return iso;
+}
+
 // ---------- create / delete ----------
 
-export type CreateRequest = { name: string; preset: string; cpus: number; memoryGB: number; diskGB: number; iso?: string | null };
+export type CreateRequest = { name: string; os: string; variant: string; cpus: number; memoryGB: number; diskGB: number; iso?: string | null; user?: string; password?: string };
 
 export async function createVm(req: CreateRequest) {
   checkName(req.name);
-  const preset = PRESETS.find((p) => p.id === req.preset);
-  if (!preset) throw new Error("Unknown OS");
+  const { entry, variant, hw } = findOs(req.os, req.variant);
   const existing = await listNames();
   if (existing.includes(req.name)) throw new Error(`${req.name} already exists`);
   if (jobs.get(req.name) && !jobs.get(req.name)!.done) throw new Error(`${req.name} is already being created`);
   const cpus = Math.max(1, Math.min(16, Math.round(req.cpus)));
-  const memoryGB = Math.max(1, Math.min(48, req.memoryGB));
-  const diskGB = Math.max(8, Math.min(1024, Math.round(req.diskGB)));
+  const memoryGB = Math.max(0.5, Math.min(48, req.memoryGB));
+  const diskGB = Math.max(1, Math.min(1024, Math.round(req.diskGB)));
   if (req.iso && (req.iso.includes("/") || !existsSync(join(DIRS.isos, req.iso)))) throw new Error("That ISO isn't in VM Storage › isos");
-  if (preset.id === "custom" && !req.iso) throw new Error("Pick an ISO");
+  if (entry.id === "custom" && !req.iso) throw new Error("Pick an ISO");
+  const login = variant.cloud ? { user: (req.user || "luke").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 31) || "luke", password: req.password || crypto.randomUUID().slice(0, 12) } : null;
 
   const job: Job = { vm: req.name, step: "Preparing", progress: null, error: null, done: false, started: Date.now() };
   jobs.set(req.name, job);
   (async () => {
     for (const d of Object.values(DIRS)) mkdirSync(d, { recursive: true });
     const disk = join(DIRS.disks, `${req.name}.qcow2`);
-    let iso: string | null = req.iso ? join(DIRS.isos, req.iso) : null;
-    let extraIso: string | null = null;
-    if (preset.family === "haos") {
-      job.step = "Finding the latest Home Assistant OS";
-      const src = await preset.resolve!();
-      const xz = join(DIRS.isos, src.file);
-      job.step = "Downloading Home Assistant OS";
-      await download(src.url, xz, (p) => (job.progress = p));
-      job.step = "Unpacking the disk image";
-      job.progress = null;
-      const raw = join(DIRS.disks, `${req.name}.unpacking.qcow2`);
-      await hostOk(["sh", "-c", `xz -dc -T0 '${xz}' > '${raw}'`], 900_000);
-      renameSync(raw, disk);
-      await hostOk(["qemu-img", "resize", "-q", disk, `${diskGB}G`]);
-    } else {
-      if (!iso && preset.resolve) {
-        job.step = `Finding the latest ${preset.name}`;
-        const src = await preset.resolve();
-        iso = join(DIRS.isos, src.file);
-        job.step = `Downloading ${preset.name}`;
-        await download(src.url, iso, (p) => (job.progress = p));
-      }
-      if (preset.family === "windows") {
-        job.step = "Downloading VirtIO drivers";
+    if (existsSync(disk)) throw new Error(`${disk} already exists`);
+    const cdroms: string[] = [];
+    if (req.iso) {
+      cdroms.push(join(DIRS.isos, req.iso));
+    } else if (entry.id !== "custom") {
+      job.step = `Finding the latest ${entry.name}`;
+      const src = await variant.resolve();
+      if (src.kind === "disk") {
+        const cached = join(DIRS.isos, src.file);
+        job.step = `Downloading ${entry.name}`;
+        await download(src.url, cached, (p) => (job.progress = p));
+        job.step = "Preparing the disk";
         job.progress = null;
-        extraIso = join(DIRS.isos, VIRTIO_WIN.file);
-        await download(VIRTIO_WIN.url, extraIso, (p) => (job.progress = p)).catch(() => (extraIso = null));
+        if (src.unpack === "xz") await hostOk(["sh", "-c", `xz -dc -T0 ${shq(cached)} > ${shq(`${disk}.part`)} && mv ${shq(`${disk}.part`)} ${shq(disk)}`], 900_000);
+        else await hostOk(["qemu-img", "convert", "-O", "qcow2", cached, disk], 900_000);
+        await hostOk(["qemu-img", "resize", "-q", disk, `${diskGB}G`]);
+      } else {
+        cdroms.push(await fetchIso(src, job, entry.name));
       }
+    }
+    if (entry.family === "windows") {
+      job.step = "Downloading VirtIO drivers";
+      job.progress = null;
+      const drivers = join(DIRS.isos, VIRTIO_WIN.file);
+      await download(VIRTIO_WIN.url, drivers, (p) => (job.progress = p))
+        .then(() => cdroms.push(drivers))
+        .catch(() => {});
+    }
+    if (!existsSync(disk)) {
       job.step = "Creating the disk";
       job.progress = null;
-      if (existsSync(disk)) throw new Error(`${disk} already exists`);
       await hostOk(["qemu-img", "create", "-q", "-f", "qcow2", "-o", "preallocation=metadata", disk, `${diskGB}G`]);
     }
+    if (login && variant.cloud) {
+      job.step = "Writing the first-boot setup";
+      cdroms.push(await cloudSeed(req.name, login, variant.cloud));
+    }
     job.step = "Setting up the machine";
-    const win = preset.family === "windows";
-    const xml = domainXml({ name: req.name, preset, cpus, memoryGB, disk, iso, extraIso, secureBoot: win, tpm: win });
+    const xml = domainXml({ name: req.name, os: entry.id, variant: variant.id, cpus, memoryGB, disk, cdroms, hw, login });
     const xmlPath = join(DIRS.work, `${req.name}.xml`);
     writeFileSync(xmlPath, xml);
-    await virsh("define", xmlPath);
-    rmSync(xmlPath, { force: true });
+    try {
+      await virsh("define", xmlPath);
+    } finally {
+      rmSync(xmlPath, { force: true });
+    }
     job.step = "Starting";
     await virsh("start", req.name);
-    if (win) {
+    if (entry.family === "windows") {
       job.step = "Booting the installer";
       for (let i = 0; i < 10; i++) {
         await Bun.sleep(1500);
@@ -417,7 +388,13 @@ export async function createVm(req: CreateRequest) {
     }
     job.step = "Running";
     job.done = true;
-    notify({ source: "vms", level: "success", title: `${req.name} is running`, body: `${preset.name} installer started. Open its console to finish the setup.`, app: null });
+    notify({
+      source: "vms",
+      level: "success",
+      title: `${req.name} is running`,
+      body: login ? `${entry.name}: log in as ${login.user} (password in the VM's settings).` : `${entry.name} started. Open its console to continue.`,
+      app: null,
+    });
   })().catch((e) => {
     job.error = (e as Error).message;
     job.done = true;
@@ -436,7 +413,10 @@ export async function deleteVm(name: string, deleteDisks: boolean) {
   const info = await vmInfo(name);
   if (info.state === "running" || info.state === "paused") await virsh("destroy", name).catch(() => {});
   await virsh("undefine", name, "--nvram", "--tpm", "--snapshots-metadata", "--managed-save");
-  if (deleteDisks) for (const d of info.disks) if (d.startsWith(DIRS.disks + "/")) rmSync(d, { force: true });
+  if (deleteDisks) {
+    for (const d of info.disks) if (d.startsWith(DIRS.disks + "/")) rmSync(d, { force: true });
+    for (const c of info.cdroms) if (c.file?.startsWith(DIRS.disks + "/")) rmSync(c.file, { force: true });
+  }
   rmSync(join(DIRS.work, `${name}.jpg`), { force: true });
   shots.delete(name);
   cpuSamples.delete(name);
@@ -452,6 +432,7 @@ async function listNames() {
 const cpuSamples = new Map<string, { t: number; cpu: number }>();
 
 const attr = (xml: string, re: RegExp) => xml.match(re)?.[1] ?? null;
+const unesc = (s: string | null) => s?.replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") ?? null;
 
 export async function vmInfo(name: string) {
   const [xml, stateRaw, dominfo] = await Promise.all([virsh("dumpxml", name), virsh("domstate", name), virsh("dominfo", name).catch(() => "")]);
@@ -461,10 +442,12 @@ export async function vmInfo(name: string) {
     file: attr(m[1], /<source file='([^']+)'/),
     target: attr(m[1], /<target dev='([^']+)'/),
   }));
+  const loginUser = unesc(attr(xml, /<space:login user='([^']*)'/));
   const info = {
     name,
     state: state as "running" | "shut-off" | "paused" | "in-shutdown" | "crashed" | "pmsuspended" | string,
     preset: attr(xml, /<space:preset>([^<]+)</),
+    variant: attr(xml, /<space:variant>([^<]+)</),
     created: attr(xml, /<space:created>([^<]+)</),
     cpus: Number(attr(xml, /<vcpu[^>]*>(\d+)</) ?? 0),
     memory: Number(attr(xml, /<memory unit='KiB'>(\d+)</) ?? 0) * 1024,
@@ -472,13 +455,15 @@ export async function vmInfo(name: string) {
     cdroms,
     tpm: xml.includes("<tpm "),
     secureBoot: /<loader[^>]*secure='yes'/.test(xml),
+    gl: xml.includes("accel3d='yes'"),
+    glCapable: /<model type='virtio' heads/.test(xml) && glRenderNode() !== null,
+    login: loginUser ? { user: loginUser, password: unesc(attr(xml, /<space:login user='[^']*' password='([^']*)'/)) ?? "" } : null,
     vnc: attr(xml, /<listen type='socket' socket='([^']+)'/),
-    autostart: false,
+    autostart: /Autostart:\s+enable/.test(dominfo),
     cpu: null as number | null,
     memUsed: null as number | null,
     ip: null as string | null,
   };
-  info.autostart = /Autostart:\s+enable/.test(dominfo);
   if (info.state === "running") {
     const stats = await virsh("domstats", "--cpu-total", "--balloon", name).catch(() => "");
     const cpuTime = Number(attr(stats, /cpu\.time=(\d+)/) ?? 0);
@@ -501,7 +486,12 @@ export async function listVms() {
   const vms = await Promise.all(names.map((n) => vmInfo(n).catch(() => null)));
   const known = new Set(names);
   const pending = [...jobs.values()].filter((j) => !known.has(j.vm) || !j.done || j.error).map((j) => ({ ...j }));
-  return { vms: vms.filter(Boolean), jobs: pending };
+  return { vms: vms.filter(Boolean).map((v) => ({ ...v!, login: v!.login ? { user: v!.login.user } : null })), jobs: pending };
+}
+
+export async function vmLogin(name: string) {
+  checkName(name);
+  return (await vmInfo(name)).login;
 }
 
 export async function hostCapacity() {
@@ -509,6 +499,7 @@ export async function hostCapacity() {
   return {
     cpus: Number(attr(node, /CPU\(s\):\s+(\d+)/) ?? 0),
     memory: Number(attr(node, /Memory size:\s+(\d+) KiB/) ?? 0) * 1024,
+    gl: glRenderNode() !== null,
     isos: existsSync(DIRS.isos)
       ? readdirSync(DIRS.isos)
           .filter((f) => f.toLowerCase().endsWith(".iso"))
@@ -525,29 +516,47 @@ export async function vmAction(name: string, action: "start" | "shutdown" | "reb
   return virsh(action, name);
 }
 
-export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: number; diskGB?: number; iso?: string | null; autostart?: boolean }) {
+async function redefine(name: string, edit: (xml: string) => string) {
+  const xml = await virsh("dumpxml", "--inactive", name);
+  const next = edit(xml);
+  if (next === xml) return;
+  const p = join(DIRS.work, `${name}.xml`);
+  mkdirSync(DIRS.work, { recursive: true });
+  writeFileSync(p, next);
+  try {
+    await virsh("define", p);
+  } finally {
+    rmSync(p, { force: true });
+  }
+}
+
+export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: number; diskGB?: number; iso?: string | null; autostart?: boolean; gl?: boolean }) {
   checkName(name);
   const info = await vmInfo(name);
   if (patch.autostart !== undefined) await virsh("autostart", name, ...(patch.autostart ? [] : ["--disable"]));
   const off = info.state === "shut-off";
-  if ((patch.cpus || patch.memoryGB || patch.diskGB) && !off) throw new Error("Shut the VM down first");
+  if ((patch.cpus || patch.memoryGB || patch.diskGB || patch.gl !== undefined) && !off) throw new Error("Shut the VM down first");
   if (patch.cpus) {
     const n = Math.max(1, Math.min(16, Math.round(patch.cpus)));
-    const xml = await virsh("dumpxml", "--inactive", name);
-    const fixed = xml
-      .replace(/<vcpu([^>]*)>\d+<\/vcpu>/, `<vcpu$1>${n}</vcpu>`)
-      .replace(/(<topology [^>]*cores=')\d+('[^>]*\/>)/, `$1${n}$2`);
-    const p = join(DIRS.work, `${name}.xml`);
-    mkdirSync(DIRS.work, { recursive: true });
-    writeFileSync(p, fixed);
-    try {
-      await virsh("define", p);
-    } finally {
-      rmSync(p, { force: true });
-    }
+    await redefine(name, (xml) => xml.replace(/<vcpu([^>]*)>\d+<\/vcpu>/, `<vcpu$1>${n}</vcpu>`).replace(/(<topology [^>]*cores=')\d+('[^>]*\/>)/, `$1${n}$2`));
+  }
+  if (patch.gl !== undefined) {
+    const node = glRenderNode();
+    if (patch.gl && !node) throw new Error("max has no GPU render node for 3D acceleration");
+    await redefine(name, (xml) => {
+      let x = xml.replace(/\s*<graphics type='egl-headless'>[\s\S]*?<\/graphics>/, "").replace(/<acceleration accel3d='yes'\/>/, "");
+      x = x.replace(/<model type='virtio' heads='1' primary='yes'>\s*<\/model>/, "<model type='virtio' heads='1' primary='yes'/>");
+      if (patch.gl) {
+        if (!/<model type='virtio' heads='1' primary='yes'\/>/.test(x)) throw new Error("3D acceleration needs the VirtIO display adapter");
+        x = x
+          .replace(/<model type='virtio' heads='1' primary='yes'\/>/, "<model type='virtio' heads='1' primary='yes'><acceleration accel3d='yes'/></model>")
+          .replace(/(<graphics type='vnc'[\s\S]*?<\/graphics>)/, `$1\n    <graphics type='egl-headless'>\n      <gl rendernode='${node}'/>\n    </graphics>`);
+      }
+      return x;
+    });
   }
   if (patch.memoryGB) {
-    const kib = String(Math.round(Math.max(1, Math.min(48, patch.memoryGB)) * 1024 * 1024));
+    const kib = String(Math.round(Math.max(0.5, Math.min(48, patch.memoryGB)) * 1024 * 1024));
     await virsh("setmaxmem", name, kib, "--config");
     await virsh("setmem", name, kib, "--config");
   }
@@ -558,7 +567,7 @@ export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: 
     if (want > cur["virtual-size"]) await hostOk(["qemu-img", "resize", "-q", info.disks[0], `${Math.round(patch.diskGB)}G`]);
   }
   if (patch.iso !== undefined) {
-    const cd = info.cdroms[0];
+    const cd = info.cdroms.find((c) => !c.file?.endsWith("-seed.iso") && !c.file?.endsWith("virtio-win.iso")) ?? info.cdroms[0];
     if (!cd?.target) throw new Error("This VM has no CD drive");
     if (patch.iso && (patch.iso.includes("/") || !existsSync(join(DIRS.isos, patch.iso)))) throw new Error("Unknown ISO");
     const args = patch.iso ? ["--source", join(DIRS.isos, patch.iso)] : ["--eject"];
@@ -579,11 +588,7 @@ export async function snapshots(name: string) {
   const info = await vmInfo(name);
   if (!info.disks[0]) return [];
   const out = JSON.parse(await hostOk(["qemu-img", "info", "--output=json", "-U", info.disks[0]])) as { snapshots?: { id: string; name: string; "date-sec": number }[] };
-  return (out.snapshots ?? []).map((sn) => ({
-    id: sn.id,
-    name: sn.name,
-    date: sn["date-sec"] * 1000,
-  }));
+  return (out.snapshots ?? []).map((sn) => ({ id: sn.id, name: sn.name, date: sn["date-sec"] * 1000 }));
 }
 
 export async function snapshotAction(name: string, action: "create" | "apply" | "delete", snap: string) {
@@ -601,15 +606,21 @@ const shots = new Map<string, { ts: number; path: string }>();
 export async function screenshot(name: string): Promise<string | null> {
   checkName(name);
   const hit = shots.get(name);
-  if (hit && Date.now() - hit.ts < 6000 && existsSync(hit.path)) return hit.path;
+  if (hit && Date.now() - hit.ts < 5000 && existsSync(hit.path)) return hit.path;
   mkdirSync(DIRS.work, { recursive: true });
-  const raw = join(DIRS.work, `${name}.ppm`);
   const jpg = join(DIRS.work, `${name}.jpg`);
   try {
-    await virsh("screenshot", name, "--file", raw);
-    const p = Bun.spawn(["ffmpeg", "-v", "error", "-y", "-i", raw, "-vf", "scale=640:-2", "-q:v", "5", jpg], { stdout: "ignore", stderr: "ignore" });
+    const info = await vmInfo(name);
+    if (!info.vnc || (info.state !== "running" && info.state !== "paused")) return null;
+    const frame = await captureFrame(HOST_ROOT + info.vnc);
+    const p = Bun.spawn(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", `${frame.width}x${frame.height}`, "-i", "-", "-vf", "scale=640:-2", "-q:v", "5", jpg], {
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    p.stdin.write(frame.pixels);
+    await p.stdin.end();
     if ((await p.exited) !== 0) return null;
-    rmSync(raw, { force: true });
     shots.set(name, { ts: Date.now(), path: jpg });
     return jpg;
   } catch {

@@ -1,5 +1,5 @@
 import RFB from "@novnc/novnc";
-import { Camera, ClipboardPaste, Disc, Expand, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, Trash2, Zap } from "lucide-react";
+import { Camera, ClipboardPaste, Disc, Expand, Eye, KeyRound, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, Trash2, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -7,7 +7,8 @@ import { useNotify } from "../../lib/notify";
 import { useWm } from "../../wm/store";
 import type { BuiltinProps } from "../registry";
 import { Button, Row, Section, Toggle } from "../ui";
-import { logo, STATE_LABEL, vmAction, type HostCap, type Vm } from "./types";
+import { RetroComputer } from "./Retro";
+import { osStyle, STATE_LABEL, vmAction, type HostCap, type Vm } from "./types";
 
 export default function VmConsole({ props, winId }: BuiltinProps) {
   const name = props?.name as string;
@@ -109,6 +110,19 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
         <RailButton title="Type clipboard text" onClick={paste}>
           <ClipboardPaste size={17} />
         </RailButton>
+        {vm.login && (
+          <RailButton
+            title={`Type ${vm.login.user}'s password`}
+            onClick={async () => {
+              const l = await api.get<{ user: string; password: string } | null>(`/vms/${vm.name}/login`);
+              if (!l || !rfb.current) return;
+              for (const ch of l.password) rfb.current.sendKey(ch.codePointAt(0)!, null);
+              rfb.current.focus();
+            }}
+          >
+            <KeyRound size={17} />
+          </RailButton>
+        )}
         <div className="my-1 h-px w-7 bg-white/10" />
         {vm.state === "paused" ? (
           <RailButton title="Resume" onClick={() => act("resume", "resumed")}>
@@ -216,7 +230,9 @@ function Stopped({ vm, act, winId }: { vm: Vm; act: (action: string, label: stri
     <div className="scroll-thin absolute inset-0 overflow-y-auto">
       <div className="mx-auto max-w-[640px] px-6 py-8">
         <div className="mb-7 flex flex-col items-center text-center">
-          <img src={logo(vm.preset)} alt="" className="mb-3 h-16 w-16" />
+          <div className="mb-3">
+            <RetroComputer logo={osStyle(vm.preset)[0]} color={osStyle(vm.preset)[1]} size={120} />
+          </div>
           <div className="text-[22px] font-semibold">{vm.name}</div>
           <div className="mb-5 text-[13px] text-ink-dim">
             {STATE_LABEL[vm.state] ?? vm.state} · {vm.cpus} vCPU · {Math.round(vm.memory / 1024 ** 3)} GB
@@ -248,6 +264,24 @@ function Stopped({ vm, act, winId }: { vm: Vm; act: (action: string, label: stri
             </Button>
           </div>
         </Section>
+
+        {vm.login && <LoginCard name={vm.name} user={vm.login.user} />}
+
+        {(vm.glCapable || vm.gl) && (
+          <Section title="Graphics">
+            <Row label="3D acceleration" hint="Renders the desktop on max's Intel GPU (virgl). Makes GNOME, KDE and other desktops much smoother. Linux guests only.">
+              <Toggle
+                checked={vm.gl}
+                onChange={(gl) =>
+                  api
+                    .patch(`/vms/${vm.name}`, { gl })
+                    .then(() => toast({ title: `${vm.name}: 3D acceleration ${gl ? "on" : "off"}`, level: "success" }))
+                    .catch((e) => toast({ title: e.message, level: "error" }))
+                }
+              />
+            </Row>
+          </Section>
+        )}
 
         <Section title="Startup">
           <Row label="Start when max boots" hint="libvirt starts this VM automatically after a reboot of max.">
@@ -322,5 +356,23 @@ function Range({ label, value, min, max, step = 1, unit, onChange }: { label: st
       </span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
     </label>
+  );
+}
+
+function LoginCard({ name, user }: { name: string; user: string }) {
+  const [password, setPassword] = useState<string | null>(null);
+  return (
+    <Section title="Login">
+      <Row label={user} hint="Created on first boot. Change it inside the VM with passwd.">
+        <div className="flex items-center gap-2">
+          <code className="rounded-lg bg-black/30 px-2.5 py-1 font-mono text-[12px] select-text">{password ?? "••••••••••"}</code>
+          {!password && (
+            <Button variant="ghost" onClick={() => api.get<{ user: string; password: string } | null>(`/vms/${name}/login`).then((l) => setPassword(l?.password ?? ""))}>
+              <Eye size={14} />
+            </Button>
+          )}
+        </div>
+      </Row>
+    </Section>
   );
 }

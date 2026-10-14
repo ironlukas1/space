@@ -24,7 +24,8 @@ import { allEntities, entityStates, haAction, haConfig, publicHaConfig, saveHaCo
 import { machinePower, machines } from "./machines";
 import { startThumbPruning } from "./thumbs";
 import { syncTraefik } from "./traefik";
-import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, PRESETS, screenshot, snapshotAction, snapshots, updateVm, vmAction, vmsAvailable } from "./vms";
+import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, screenshot, snapshotAction, snapshots, updateVm, vmAction, vmLogin, vmsAvailable } from "./vms";
+import { catalogView } from "./vm-catalog";
 import { vncSocket } from "./vnc";
 import {
   clearNotifications,
@@ -331,7 +332,8 @@ const vmGuard = async <T,>(c: Context, fn: () => Promise<T>) => {
 
 api.get("/vms", (c) => vmGuard(c, listVms));
 api.get("/vms/host", (c) => vmGuard(c, hostCapacity));
-api.get("/vms/presets", (c) => c.json(PRESETS.map(({ resolve: _r, ...p }) => p)));
+api.get("/vms/catalog", (c) => c.json(catalogView()));
+api.get("/vms/:name/login", (c) => vmGuard(c, () => vmLogin(c.req.param("name"))));
 api.post("/vms", async (c) => {
   const body = await c.req.json();
   return vmGuard(c, () => createVm(body));

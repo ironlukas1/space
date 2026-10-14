@@ -32,6 +32,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
   const showMenu = useMenu((s) => s.show);
   const refresh = useApps((s) => s.refresh);
   const covered = useWm((s) => s.wins.some((w) => !w.minimized && w.mode === "max"));
+  const vmFocused = useWm((s) => !!s.wins.find((w) => w.id === s.focused && !w.minimized)?.key.startsWith("vm:"));
   const unread = useNotify((s) => s.items.filter((n) => !n.read).length);
   const [launchpad, setLaunchpad] = useState(false);
   const [spotlight, setSpotlight] = useState(false);
@@ -114,7 +115,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
 
   return (
     <div className="fixed inset-0">
-      <Wallpaper id={wallpaper} paused={covered && !spotlight} />
+      <Wallpaper id={wallpaper} paused={(covered || vmFocused) && !spotlight} />
       <div className="focus-fade">
         <TopBar onSpotlight={() => setSpotlight(true)} onLogout={onLogout} onNotifications={() => setCenter((v) => !v)} unread={unread} />
       </div>

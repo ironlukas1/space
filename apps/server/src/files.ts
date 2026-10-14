@@ -16,6 +16,7 @@ import {
   writeFileSync,
   type Stats,
 } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { config, type Root } from "./config";
 import { thumbKind, thumbnail } from "./thumbs";
@@ -450,4 +451,41 @@ files.get("/search", (c) => {
     }
   }
   return c.json(results);
+});
+
+const SKIP = new Set([...HIDDEN, "node_modules", ".git", ".cache", "proc", "sys"]);
+
+async function searchRoot(r: Root, q: string, limit: number, deadline: number) {
+  const base = realpathSync(r.path);
+  const out: { root: string; rootName: string; path: string; name: string; type: "dir" | "file" }[] = [];
+  const queue = [base];
+  let scanned = 0;
+  while (queue.length && out.length < limit && scanned < 150_000 && Date.now() < deadline) {
+    const dir = queue.shift()!;
+    let items;
+    try {
+      items = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const d of items) {
+      scanned++;
+      if (SKIP.has(d.name)) continue;
+      const isDir = d.isDirectory();
+      if (d.name.toLowerCase().includes(q)) out.push({ root: r.id, rootName: r.name, path: relative(base, dir), name: d.name, type: isDir ? "dir" : "file" });
+      if (isDir) queue.push(join(dir, d.name));
+    }
+  }
+  return out;
+}
+
+files.get("/search-all", async (c) => {
+  const q = (c.req.query("q") ?? "").toLowerCase().trim();
+  if (q.length < 2) return c.json([]);
+  const limit = Math.min(100, Number(c.req.query("limit") ?? 40));
+  const deadline = Date.now() + 1500;
+  const roots = config.roots.filter((r) => r.id !== "nas" && existsSync(r.path));
+  const found = (await Promise.all(roots.map((r) => searchRoot(r, q, limit, deadline)))).flat();
+  const score = (f: (typeof found)[number]) => (f.name.toLowerCase().startsWith(q) ? 0 : 1) + f.path.split("/").filter(Boolean).length * 0.1;
+  return c.json(found.sort((a, b) => score(a) - score(b)).slice(0, limit));
 });

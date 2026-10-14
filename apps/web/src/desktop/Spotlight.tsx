@@ -33,7 +33,7 @@ const SETTINGS: { page: string; label: string; keywords: string }[] = [
   { page: "about", label: "About & versions", keywords: "rollback version update system" },
 ];
 
-type FileHit = { path: string; name: string; type: "dir" | "file" | "broken" };
+type FileHit = { root: string; rootName: string; path: string; name: string; type: "dir" | "file" | "broken" };
 
 export function Spotlight({ onClose }: { onClose: () => void }) {
   const apps = useApps((s) => s.apps);
@@ -70,8 +70,8 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
     let stale = false;
     const t = setTimeout(() => {
       api
-        .get<FileHit[]>(`/files/search?root=home&path=&q=${encodeURIComponent(q)}`)
-        .then((r) => !stale && setFiles(r.slice(0, scope === "files" ? 40 : 6)))
+        .get<FileHit[]>(`/files/search-all?limit=${scope === "files" ? 40 : 6}&q=${encodeURIComponent(q)}`)
+        .then((r) => !stale && setFiles(r))
         .catch(() => !stale && setFiles([]));
     }, 220);
     return () => {
@@ -202,12 +202,12 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
                 <Command.Group heading="Files">
                   {files.map((f) => (
                     <Item
-                      key={`${f.path}/${f.name}`}
-                      value={`file ${f.name} ${f.path} ${q}`}
+                      key={`${f.root}:${f.path}/${f.name}`}
+                      value={`file ${f.name} ${f.rootName} ${f.path} ${q}`}
                       icon={<KindIcon kind={kindOf(f)} size={30} />}
-                      suffix={`in ${f.path ? `Home/${f.path}` : "Home"}`}
+                      suffix={`in ${f.path ? `${f.rootName}/${f.path}` : f.rootName}`}
                       onSelect={() =>
-                        run(() => launch(filesApp, f.type === "dir" ? { root: "home", path: f.path ? `${f.path}/${f.name}` : f.name } : { root: "home", path: f.path, select: f.name }))
+                        run(() => launch(filesApp, f.type === "dir" ? { root: f.root, path: f.path ? `${f.path}/${f.name}` : f.name } : { root: f.root, path: f.path, select: f.name }))
                       }
                     >
                       {f.name}
