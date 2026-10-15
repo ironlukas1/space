@@ -9,11 +9,15 @@ COPY catalog catalog
 RUN cd apps/web && bunx vite build
 
 FROM golang:1.27-trixie AS streamer
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends pkg-config libavcodec-dev libavfilter-dev libavutil-dev libswresample-dev libva-dev \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY apps/streamer/go.mod apps/streamer/go.sum ./
+COPY apps/streamer/third_party third_party
 RUN go mod download
 COPY apps/streamer ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/space-stream .
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/space-stream .
 
 FROM docker:29-cli AS dockercli
 

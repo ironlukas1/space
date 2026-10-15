@@ -1,4 +1,6 @@
 import { ArrowDownToLine, ExternalLink, Eye, FileCode2, Globe, LayoutGrid, Lock, Play, Power, RotateCw, Save, ScrollText, ShieldCheck, Square } from "lucide-react";
+import { appMetric, useAppsInfo } from "../../lib/appsinfo";
+import { AppStats } from "../dashboard/Dashboard";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, streamPost } from "../../lib/api";
 import { bytes, rate } from "../../lib/format";
@@ -48,6 +50,9 @@ function Overview({ id }: { id: string }) {
   const refresh = useApps((s) => s.refresh);
   const toast = useNotify((s) => s.toast);
   const [busy, setBusy] = useState<string | null>(null);
+  const info = useAppsInfo(15_000);
+  const stats = info?.apps[id];
+  const metric = appMetric(info, app.containers);
   const act = async (action: "start" | "stop" | "restart") => {
     setBusy(action);
     try {
@@ -75,6 +80,16 @@ function Overview({ id }: { id: string }) {
           {app.href && <div className="mt-0.5 text-[12px] text-ink-faint select-text">{app.href}</div>}
         </div>
       </div>
+      {(stats || metric) && (
+        <div className="mb-6 max-w-[560px]">
+          {metric && (
+            <div className="mb-1.5 text-[12px] text-ink-dim tabular-nums">
+              {metric.cpu.toFixed(1)}% CPU · {bytes(metric.mem)} memory · {rate(metric.rx)} in · {rate(metric.tx)} out
+            </div>
+          )}
+          <AppStats info={stats} />
+        </div>
+      )}
       <div className="mb-6 flex flex-wrap gap-2">
         {app.href && (
           <Button variant="primary" onClick={() => launch(catalogDesc(app))}>

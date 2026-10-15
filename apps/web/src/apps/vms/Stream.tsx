@@ -2,7 +2,8 @@ import Keyboard from "novnc-core/input/keyboard.js";
 import XtScancode from "novnc-core/input/xtscancodes.js";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 
-export type ConsoleHandle = { cad(): void; type(text: string): void; focus(): void };
+export type ConsoleHandle = { cad(): void; type(text: string): void; paste(text: string): void; focus(): void };
+export type ConsoleCaps = { audio: boolean; clipboard: boolean; fit: boolean };
 export type ConsoleStatus = "connecting" | "connected" | "disconnected";
 export type CodecPref = "auto" | "h264" | "h265" | "av1" | "vp9";
 export type StreamStats = {
@@ -93,6 +94,9 @@ export function Stream({
   kbps,
   onStatus,
   onStats,
+  onCaps,
+  fit,
+  muted,
   ref,
 }: {
   name: string;
@@ -100,6 +104,9 @@ export function Stream({
   kbps: number;
   onStatus: (s: ConsoleStatus, detail?: string) => void;
   onStats: (s: StreamStats | null) => void;
+  onCaps: (c: ConsoleCaps) => void;
+  fit: boolean;
+  muted: boolean;
   ref?: Ref<ConsoleHandle>;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -108,17 +115,65 @@ export function Stream({
   const send = useRef<(msg: object) => void>(() => {});
   const fb = useRef({ w: 0, h: 0 });
   const [mode, setMode] = useState<"webrtc" | "ws">("webrtc");
+  const [flip, setFlip] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const status = useRef(onStatus);
   const stats = useRef(onStats);
+  const capsCb = useRef(onCaps);
+  const mutedRef = useRef(muted);
+  const fitRef = useRef(fit);
+  const caps = useRef<ConsoleCaps>({ audio: false, clipboard: false, fit: false });
+  const clip = useRef({ pending: "", last: "" });
   status.current = onStatus;
   stats.current = onStats;
+  capsCb.current = onCaps;
+  mutedRef.current = muted;
+  fitRef.current = fit;
+
+  const sendFit = () => {
+    const el = surface.current;
+    if (!el || !fitRef.current || !caps.current.fit) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = Math.min(3840, Math.round(el.clientWidth * dpr));
+    const h = Math.min(2160, Math.round(el.clientHeight * dpr));
+    if (Math.abs(w - fb.current.w) > 8 || Math.abs(h - fb.current.h) > 8) send.current({ t: "fit", w, h });
+  };
+
+  const pushClipboard = (text: string) => {
+    if (!text || text === clip.current.last) return;
+    clip.current.last = text;
+    send.current({ t: "clip", text });
+  };
 
   useImperativeHandle(ref, () => ({
     cad: () => send.current({ t: "cad" }),
     type: (text: string) => send.current({ t: "type", text }),
+    paste: (text: string) => {
+      pushClipboard(text);
+      send.current({ t: "type", text });
+    },
     focus: () => surface.current?.focus(),
   }));
+
+  useEffect(() => {
+    if (video.current) video.current.muted = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    let t = 0;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(t);
+      t = window.setTimeout(sendFit, 600);
+    });
+    ro.observe(el);
+    if (fit) sendFit();
+    return () => {
+      clearTimeout(t);
+      ro.disconnect();
+    };
+  }, [fit]);
 
   useEffect(() => {
     let disposed = false;
@@ -198,6 +253,7 @@ export function Stream({
 
     const startPc = async (sdp: string) => {
       pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
+      const media = new MediaStream();
       pc.ontrack = (e) => {
         const r = e.receiver as RTCRtpReceiver & { jitterBufferTarget?: number; playoutDelayHint?: number };
         try {
@@ -206,9 +262,15 @@ export function Stream({
         try {
           r.playoutDelayHint = 0;
         } catch {}
-        if (video.current) {
-          video.current.srcObject = new MediaStream([e.track]);
-          video.current.play().catch(() => {});
+        media.addTrack(e.track);
+        const v = video.current;
+        if (v) {
+          if (v.srcObject !== media) v.srcObject = media;
+          v.muted = mutedRef.current;
+          v.play().catch(() => {
+            v.muted = true;
+            v.play().catch(() => {});
+          });
         }
       };
       pc.ondatachannel = (e) => {
@@ -296,7 +358,7 @@ export function Stream({
       ws = new WebSocket(`${proto}://${location.host}/api/vms/${encodeURIComponent(name)}/stream`);
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
-        ws!.send(JSON.stringify({ t: "hello", codec: choice!.codec, fmtp: choice!.fmtp, profile: choice!.profile, transport, kbps, fps: 30 }));
+        ws!.send(JSON.stringify({ t: "hello", codec: choice!.codec, fmtp: choice!.fmtp, profile: choice!.profile, transport, kbps, fps: 60 }));
       };
       ws.onmessage = (e) => {
         if (typeof e.data !== "string") {
@@ -321,6 +383,20 @@ export function Stream({
           case "size":
             fb.current = { w: m.w, h: m.h };
             waitKey = true;
+            break;
+          case "flip":
+            setFlip(!!m.v);
+            break;
+          case "caps":
+            caps.current = { audio: !!m.audio, clipboard: !!m.clipboard, fit: !!m.fit };
+            capsCb.current(caps.current);
+            setTimeout(sendFit, 1500);
+            break;
+          case "clip":
+            clip.current.last = m.text;
+            navigator.clipboard?.writeText(m.text).catch(() => {
+              clip.current.pending = m.text;
+            });
             break;
           case "cursor":
             if (surface.current) surface.current.style.cursor = m.w ? `url(data:image/png;base64,${m.png}) ${m.x} ${m.y}, default` : "none";
@@ -360,6 +436,23 @@ export function Stream({
     const kb = new Keyboard(el);
     kb.onkeyevent = (keysym: number, code: string, down: boolean) => send.current({ t: "k", s: keysym ?? 0, c: (XtScancode as Record<string, number>)[code] ?? 0, d: down ? 1 : 0 });
     kb.grab();
+    const flushClip = () => {
+      const p = clip.current.pending;
+      if (!p) return;
+      clip.current.pending = "";
+      navigator.clipboard?.writeText(p).catch(() => {});
+    };
+    const readClip = async () => {
+      if (!caps.current.clipboard || !navigator.clipboard?.readText) return;
+      const state = await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }).then((p) => p.state).catch(() => "denied");
+      if (state !== "granted") return;
+      const text = await navigator.clipboard.readText().catch(() => "");
+      if (text) pushClipboard(text);
+    };
+    el.addEventListener("pointerdown", flushClip, true);
+    el.addEventListener("keydown", flushClip, true);
+    el.addEventListener("focus", readClip);
+    addEventListener("focus", readClip);
     let move: { x: number; y: number } | null = null;
     let mask = 0;
     let raf = 0;
@@ -414,6 +507,10 @@ export function Stream({
     el.addEventListener("contextmenu", noMenu);
     el.focus();
     return () => {
+      el.removeEventListener("pointerdown", flushClip, true);
+      el.removeEventListener("keydown", flushClip, true);
+      el.removeEventListener("focus", readClip);
+      removeEventListener("focus", readClip);
       kb.ungrab();
       cancelAnimationFrame(raf);
       el.removeEventListener("pointermove", onMove);
@@ -427,9 +524,17 @@ export function Stream({
   return (
     <div ref={surface} tabIndex={0} className="absolute inset-0 outline-none" style={{ cursor: "none", touchAction: "none" }}>
       {mode === "webrtc" ? (
-        <video ref={video} autoPlay playsInline muted disablePictureInPicture className="pointer-events-none h-full w-full object-contain" />
+        <video
+          ref={video}
+          autoPlay
+          playsInline
+          muted
+          disablePictureInPicture
+          className="pointer-events-none h-full w-full object-contain"
+          style={flip ? { transform: "scaleY(-1)" } : undefined}
+        />
       ) : (
-        <canvas ref={canvas} className="pointer-events-none h-full w-full object-contain" />
+        <canvas ref={canvas} className="pointer-events-none h-full w-full object-contain" style={flip ? { transform: "scaleY(-1)" } : undefined} />
       )}
     </div>
   );

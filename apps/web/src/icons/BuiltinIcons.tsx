@@ -104,3 +104,15 @@ export const LaunchpadIcon = () => (
     )}
   </Tile>
 );
+
+export const DashboardIcon = () => (
+  <Tile id="dash" from="#ffb35c" to="#c2410c">
+    <rect x="13" y="13" width="17" height="21" rx="4" fill="#fff4e6" />
+    <rect x="34" y="13" width="17" height="12" rx="4" fill="#ffe1bd" />
+    <rect x="13" y="38" width="17" height="13" rx="4" fill="#ffe1bd" />
+    <rect x="34" y="29" width="17" height="22" rx="4" fill="#fff4e6" />
+    <path d="M17 28l4-5 3 3 3-5" fill="none" stroke="#e8701e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="38" y="41" width="9" height="2.6" rx="1.3" fill="#e8701e" />
+    <rect x="38" y="35" width="6" height="2.6" rx="1.3" fill="#f59e4b" />
+  </Tile>
+);

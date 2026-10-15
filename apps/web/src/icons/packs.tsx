@@ -1,10 +1,10 @@
 import { useId, type ReactNode } from "react";
 import { usePrefs } from "../lib/prefs";
-import { FilesIcon, LaunchpadIcon, MachinesIcon, MonitorIcon, SettingsIcon, StoreIcon, TerminalIcon, VmIcon } from "./BuiltinIcons";
+import { DashboardIcon, FilesIcon, LaunchpadIcon, MachinesIcon, MonitorIcon, SettingsIcon, StoreIcon, TerminalIcon, VmIcon } from "./BuiltinIcons";
 
-export type IconApp = "files" | "monitor" | "terminal" | "machines" | "settings" | "launchpad" | "store" | "vm";
+export type IconApp = "files" | "monitor" | "dashboard" | "terminal" | "machines" | "settings" | "launchpad" | "store" | "vm";
 
-export const ICON_APPS: IconApp[] = ["files", "monitor", "terminal", "machines", "vm", "settings", "launchpad"];
+export const ICON_APPS: IconApp[] = ["files", "dashboard", "monitor", "terminal", "machines", "vm", "settings", "launchpad"];
 
 export const ICON_PACKS: { id: string; name: string; hint: string }[] = [
   { id: "default", name: "Original", hint: "The colourful set space ships with" },
@@ -19,6 +19,7 @@ export const ICON_PACKS: { id: string; name: string; hint: string }[] = [
 const DEFAULTS: Record<IconApp, () => ReactNode> = {
   files: FilesIcon,
   monitor: MonitorIcon,
+  dashboard: DashboardIcon,
   terminal: TerminalIcon,
   machines: MachinesIcon,
   settings: SettingsIcon,
@@ -30,6 +31,7 @@ const DEFAULTS: Record<IconApp, () => ReactNode> = {
 const ACCENT: Record<IconApp, [string, string]> = {
   files: ["#ffa3c4", "#c04ad8"],
   monitor: ["#62f5c8", "#14a888"],
+  dashboard: ["#ffc98a", "#e8701e"],
   terminal: ["#86f5ad", "#24b26b"],
   machines: ["#a5abff", "#5b5fd6"],
   settings: ["#d7deef", "#8792b3"],
@@ -41,6 +43,7 @@ const ACCENT: Record<IconApp, [string, string]> = {
 const AURORA: Record<IconApp, [string, string]> = {
   files: ["#ff6a88", "#8f3cff"],
   monitor: ["#00e0b0", "#0062ff"],
+  dashboard: ["#ffb347", "#e0245e"],
   terminal: ["#3ee08f", "#0b6e63"],
   machines: ["#8b93ff", "#4338ca"],
   settings: ["#ffc24a", "#f2581c"],
@@ -60,6 +63,16 @@ function Glyph({ app, c, c2 }: { app: IconApp; c: string; c2: string }) {
       );
     case "monitor":
       return <path d="M10 36h8l4.5-11 7 20 6.5-25 5 16h13" fill="none" stroke={c} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />;
+    case "dashboard":
+      return (
+        <>
+          <rect x="13" y="13" width="17" height="21" rx="4" fill={c} />
+          <rect x="34" y="13" width="17" height="12" rx="4" fill={c} opacity=".7" />
+          <rect x="13" y="38" width="17" height="13" rx="4" fill={c} opacity=".7" />
+          <rect x="34" y="29" width="17" height="22" rx="4" fill={c} />
+          <path d="M17 28l4-5 3 3 3-5" fill="none" stroke={c2} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      );
     case "terminal":
       return (
         <>

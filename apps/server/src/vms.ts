@@ -253,9 +253,6 @@ ${cdroms}${
     }${hw.tablet ? "\n    <input type='tablet' bus='usb'/>" : ""}
     <input type='keyboard' bus='ps2'/>
     <input type='mouse' bus='ps2'/>
-    <graphics type='vnc'>
-      <listen type='socket'/>
-    </graphics>${gl ? `\n    <graphics type='egl-headless'>\n      <gl rendernode='${esc(gl)}'/>\n    </graphics>` : ""}
     <video>
       <model type='${hw.video}' heads='1' primary='yes'${gl ? "><acceleration accel3d='yes'/></model>" : "/>"}
     </video>${
@@ -277,6 +274,30 @@ ${cdroms}${
   </devices>
 </domain>
 `;
+}
+
+export function displayXml(xml: string, gl: string | null) {
+  let x = xml
+    .replace(/\s*<graphics\b[^>]*?(?:\/>|>[\s\S]*?<\/graphics>)/g, "")
+    .replace(/\s*<audio\b[^>]*\btype='[^']*'[^>]*?(?:\/>|>[\s\S]*?<\/audio>)/g, "")
+    .replace(/<acceleration accel3d='yes'\/>/, "")
+    .replace(/<model type='virtio' heads='1' primary='yes'>\s*<\/model>/, "<model type='virtio' heads='1' primary='yes'/>");
+  const modern = /machine='pc-q35|machine='q35/.test(x);
+  let dev: string;
+  if (gl && /<model type='virtio' heads='1' primary='yes'\/>/.test(x)) {
+    x = x.replace(/<model type='virtio' heads='1' primary='yes'\/>/, "<model type='virtio' heads='1' primary='yes'><acceleration accel3d='yes'/></model>");
+    dev = `    <graphics type='dbus'>\n      <gl enable='yes' rendernode='${esc(gl)}'/>\n      <audio id='1'/>\n    </graphics>\n    <audio id='1' type='dbus'/>\n`;
+    if (!/<sound\b/.test(x)) dev += "    <sound model='ich9'>\n      <audio id='1'/>\n    </sound>\n";
+  } else {
+    dev = "    <graphics type='vnc'>\n      <listen type='socket'/>\n    </graphics>\n    <audio id='1' type='none'/>\n";
+  }
+  if (modern && !x.includes("type='qemu-vdagent'"))
+    dev += "    <channel type='qemu-vdagent'>\n      <source>\n        <clipboard copypaste='yes'/>\n        <mouse mode='client'/>\n      </source>\n      <target type='virtio' name='com.redhat.spice.0'/>\n    </channel>\n";
+  return x.replace(/\s*<\/devices>/, `\n${dev}  </devices>`);
+}
+
+export function needsDisplayUpgrade(xml: string) {
+  return xml.includes("<graphics type='egl-headless'") || (/machine='pc-q35|machine='q35/.test(xml) && !xml.includes("type='qemu-vdagent'"));
 }
 
 async function cloudSeed(name: string, login: { user: string; password: string }, mode: "plain" | "bedrock") {
@@ -369,7 +390,7 @@ export async function createVm(req: CreateRequest) {
       cdroms.push(await cloudSeed(req.name, login, variant.cloud));
     }
     job.step = "Setting up the machine";
-    const xml = domainXml({ name: req.name, os: entry.id, variant: variant.id, cpus, memoryGB, disk, cdroms, hw, login });
+    const xml = displayXml(domainXml({ name: req.name, os: entry.id, variant: variant.id, cpus, memoryGB, disk, cdroms, hw, login }), hw.gl ? glRenderNode() : null);
     const xmlPath = join(DIRS.work, `${req.name}.xml`);
     writeFileSync(xmlPath, xml);
     try {
@@ -459,6 +480,8 @@ export async function vmInfo(name: string) {
     glCapable: /<model type='virtio' heads/.test(xml) && glRenderNode() !== null,
     login: loginUser ? { user: loginUser, password: unesc(attr(xml, /<space:login user='[^']*' password='([^']*)'/)) ?? "" } : null,
     vnc: attr(xml, /<listen type='socket' socket='([^']+)'/),
+    display: xml.includes("<graphics type='dbus'") ? ("dbus" as const) : ("vnc" as const),
+    dbus: attr(xml, /<graphics type='dbus' address='(unix:path=[^']+)'/),
     autostart: /Autostart:\s+enable/.test(dominfo),
     cpu: null as number | null,
     memUsed: null as number | null,
@@ -513,6 +536,10 @@ export async function hostCapacity() {
 export async function vmAction(name: string, action: "start" | "shutdown" | "reboot" | "reset" | "destroy" | "suspend" | "resume" | "ctrl-alt-del") {
   checkName(name);
   if (action === "ctrl-alt-del") return virsh("send-key", name, "KEY_LEFTCTRL", "KEY_LEFTALT", "KEY_DELETE");
+  if (action === "start") {
+    const xml = await virsh("dumpxml", "--inactive", name);
+    if (needsDisplayUpgrade(xml)) await redefine(name, (x) => displayXml(x, x.includes("accel3d='yes'") ? glRenderNode() : null));
+  }
   return virsh(action, name);
 }
 
@@ -544,15 +571,8 @@ export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: 
     const node = glRenderNode();
     if (patch.gl && !node) throw new Error("max has no GPU render node for 3D acceleration");
     await redefine(name, (xml) => {
-      let x = xml.replace(/\s*<graphics type='egl-headless'>[\s\S]*?<\/graphics>/, "").replace(/<acceleration accel3d='yes'\/>/, "");
-      x = x.replace(/<model type='virtio' heads='1' primary='yes'>\s*<\/model>/, "<model type='virtio' heads='1' primary='yes'/>");
-      if (patch.gl) {
-        if (!/<model type='virtio' heads='1' primary='yes'\/>/.test(x)) throw new Error("3D acceleration needs the VirtIO display adapter");
-        x = x
-          .replace(/<model type='virtio' heads='1' primary='yes'\/>/, "<model type='virtio' heads='1' primary='yes'><acceleration accel3d='yes'/></model>")
-          .replace(/(<graphics type='vnc'[\s\S]*?<\/graphics>)/, `$1\n    <graphics type='egl-headless'>\n      <gl rendernode='${node}'/>\n    </graphics>`);
-      }
-      return x;
+      if (patch.gl && !/<model type='virtio' heads='1' primary='yes'/.test(xml)) throw new Error("3D acceleration needs the VirtIO display adapter");
+      return displayXml(xml, patch.gl ? node : null);
     });
   }
   if (patch.memoryGB) {
@@ -611,8 +631,9 @@ export async function screenshot(name: string): Promise<string | null> {
   const jpg = join(DIRS.work, `${name}.jpg`);
   try {
     const info = await vmInfo(name);
-    if (!info.vnc || (info.state !== "running" && info.state !== "paused")) return null;
-    const frame = await captureFrame(HOST_ROOT + info.vnc);
+    if (info.state !== "running" && info.state !== "paused") return null;
+    const frame = info.dbus ? await dbusFrame(info.dbus) : info.vnc ? await captureFrame(HOST_ROOT + info.vnc) : null;
+    if (!frame) return null;
     const p = Bun.spawn(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", `${frame.width}x${frame.height}`, "-i", "-", "-vf", "scale=640:-2", "-q:v", "5", jpg], {
       stdin: "pipe",
       stdout: "ignore",
@@ -632,6 +653,32 @@ export async function vncSocketPath(name: string) {
   checkName(name);
   const info = await vmInfo(name);
   if (info.state !== "running" && info.state !== "paused") throw new Error("The VM isn't running");
-  if (!info.vnc) throw new Error("This VM has no VNC console");
+  if (!info.vnc) throw new Error(info.dbus ? "This VM uses the smooth display, open it as a video stream" : "This VM has no VNC console");
   return HOST_ROOT + info.vnc;
 }
+
+export async function consoleTarget(name: string): Promise<{ vnc: string } | { dbus: string }> {
+  checkName(name);
+  const info = await vmInfo(name);
+  if (info.state !== "running" && info.state !== "paused") throw new Error("The VM isn't running");
+  if (info.dbus) return { dbus: dbusAddress(info.dbus) };
+  if (info.vnc) return { vnc: HOST_ROOT + info.vnc };
+  throw new Error("This VM has no console");
+}
+
+const dbusAddress = (addr: string) => addr.replace(/^unix:path=/, `unix:path=${HOST_ROOT}`);
+
+async function dbusFrame(addr: string) {
+  const p = Bun.spawn([streamerBin, "--dbus", dbusAddress(addr), "--snapshot"], { stdout: "pipe", stderr: "ignore" });
+  const timer = setTimeout(() => p.kill(), 8000);
+  const buf = new Uint8Array(await new Response(p.stdout).arrayBuffer());
+  clearTimeout(timer);
+  if ((await p.exited) !== 0) return null;
+  const nl = buf.indexOf(10);
+  const [width, height] = new TextDecoder().decode(buf.subarray(0, nl)).split(" ").map(Number);
+  if (!width || !height || buf.length - nl - 1 < width * height * 4) return null;
+  return { width, height, pixels: buf.subarray(nl + 1, nl + 1 + width * height * 4) };
+}
+
+export const streamerBin =
+  process.env.SPACE_STREAMER ?? (existsSync("/app/bin/space-stream") ? "/app/bin/space-stream" : join(import.meta.dir, "../../streamer/space-stream"));

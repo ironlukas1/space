@@ -198,24 +198,61 @@ function Account() {
   );
 }
 
+type KumaStatus = { available: boolean; watched: number; total: number; missing: string[] };
+
 function Notifications() {
+  const toast = useNotify((s) => s.toast);
   const [hooks, setHooks] = useState<Record<string, string> | null>(null);
+  const [kuma, setKuma] = useState<KumaStatus | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const loadKuma = () => api.get<KumaStatus>("/kuma").then(setKuma).catch(() => setKuma(null));
   useEffect(() => {
     api.get<Record<string, string>>("/hooks").then(setHooks);
+    loadKuma();
   }, []);
+  const watchAll = async () => {
+    setSyncing(true);
+    try {
+      const r = await api.post<{ added: number }>("/kuma/sync");
+      toast({ title: r.added ? `Uptime Kuma now watches ${r.added} more app${r.added === 1 ? "" : "s"}` : "Uptime Kuma already watches every app", level: "success" });
+      loadKuma();
+    } catch (e) {
+      toast({ title: "Couldn't update Uptime Kuma", body: (e as Error).message, level: "error" });
+    } finally {
+      setSyncing(false);
+    }
+  };
   return (
-    <Section title="Webhooks">
-      <p className="mb-3 text-[12px] text-ink-dim">
-        Docker crashes, OOM kills, unhealthy containers and image updates are picked up automatically. Point Alertmanager and Uptime Kuma at these URLs
-        (reachable from the homelab network) to see their alerts here too.
-      </p>
-      {hooks &&
-        Object.entries(hooks).map(([k, v]) => (
-          <Row key={k} label={k}>
-            <code className="block max-w-[420px] truncate rounded bg-black/30 px-2 py-1 font-mono text-[11px] select-text">{v}</code>
-          </Row>
-        ))}
-    </Section>
+    <>
+      {kuma?.available && (
+        <Section
+          title="Uptime Kuma"
+          aside={
+            <Button variant={kuma.missing.length ? "primary" : "ghost"} disabled={syncing || !kuma.missing.length} onClick={watchAll}>
+              {syncing ? "Adding…" : kuma.missing.length ? "Watch every app" : "All watched"}
+            </Button>
+          }
+        >
+          <p className="text-[12px] text-ink-dim">
+            {kuma.watched} of {kuma.total} apps have a monitor. New monitors check the app's address every minute and post to space's notifications when it stops
+            answering.{" "}
+            {kuma.missing.length > 0 && `Adding them restarts Uptime Kuma for a few seconds. Missing: ${kuma.missing.slice(0, 6).join(", ")}${kuma.missing.length > 6 ? ` and ${kuma.missing.length - 6} more` : ""}.`}
+          </p>
+        </Section>
+      )}
+      <Section title="Webhooks">
+        <p className="mb-3 text-[12px] text-ink-dim">
+          Docker crashes, OOM kills, unhealthy containers and image updates are picked up automatically. Point Alertmanager and Uptime Kuma at these URLs
+          (reachable from the homelab network) to see their alerts here too.
+        </p>
+        {hooks &&
+          Object.entries(hooks).map(([k, v]) => (
+            <Row key={k} label={k}>
+              <code className="block max-w-[420px] truncate rounded bg-black/30 px-2 py-1 font-mono text-[11px] select-text">{v}</code>
+            </Row>
+          ))}
+      </Section>
+    </>
   );
 }
 

@@ -3,6 +3,7 @@ module space/streamer
 go 1.27.1
 
 require (
+	github.com/godbus/dbus/v5 v5.2.4
 	github.com/pion/interceptor v0.1.49
 	github.com/pion/rtcp v1.2.19
 	github.com/pion/rtp v1.10.5
@@ -29,3 +30,5 @@ require (
 	golang.org/x/sys v0.41.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )
+
+replace github.com/godbus/dbus/v5 => ./third_party/godbus

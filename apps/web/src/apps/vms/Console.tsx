@@ -1,5 +1,5 @@
 import RFB from "@novnc/novnc";
-import { Camera, ClipboardPaste, Disc, Expand, Eye, KeyRound, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, SlidersHorizontal, Trash2, Zap } from "lucide-react";
+import { Camera, ClipboardPaste, Disc, Expand, Eye, KeyRound, Keyboard, Pause, Play, Power, RotateCcw, RotateCw, SlidersHorizontal, Trash2, Volume2, VolumeX, Zap } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { api } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -9,7 +9,7 @@ import { useWm } from "../../wm/store";
 import type { BuiltinProps } from "../registry";
 import { Button, Row, Section, Segmented, Toggle } from "../ui";
 import { RetroComputer } from "./Retro";
-import { Stream, type ConsoleHandle, type ConsoleStatus, type StreamStats } from "./Stream";
+import { Stream, type ConsoleCaps, type ConsoleHandle, type ConsoleStatus, type StreamStats } from "./Stream";
 import { osStyle, STATE_LABEL, vmAction, type HostCap, type Vm } from "./types";
 
 export default function VmConsole({ props, winId }: BuiltinProps) {
@@ -54,6 +54,14 @@ function NoVnc({ name, onStatus, ref }: { name: string; onStatus: (s: ConsoleSta
 
   useImperativeHandle(ref, () => ({
     cad: () => rfb.current?.sendCtrlAltDel(),
+    paste: (text: string) => {
+      if (!rfb.current) return;
+      rfb.current.clipboardPasteFrom(text);
+      for (const ch of text) {
+        const code = ch.codePointAt(0)!;
+        rfb.current.sendKey(ch === "\n" ? 0xff0d : code < 0x100 ? code : 0x01000000 + code, null);
+      }
+    },
     type: (text: string) => {
       if (!rfb.current) return;
       rfb.current.clipboardPasteFrom(text);
@@ -112,11 +120,13 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
   const [status, setStatus] = useState<ConsoleStatus>("connecting");
   const [stats, setStats] = useState<StreamStats | null>(null);
   const [panel, setPanel] = useState(false);
+  const [caps, setCaps] = useState<ConsoleCaps>({ audio: false, clipboard: false, fit: false });
   const update = (patch: Partial<VmStreamPrefs>) => setPrefs({ vmStream: { ...prefs, ...patch } });
+  const engine = vm.display === "dbus" ? "video" : prefs.engine;
 
   const paste = async () => {
-    const text = await navigator.clipboard.readText().catch(() => prompt("Text to type into the VM") ?? "");
-    if (text) handle.current?.type(text);
+    const text = await navigator.clipboard.readText().catch(() => prompt("Text to send to the VM") ?? "");
+    if (text) handle.current?.paste(text);
     handle.current?.focus();
   };
 
@@ -129,17 +139,27 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
   return (
     <div ref={box} data-vm-console className="absolute inset-0 flex bg-black">
       <div className="relative min-w-0 flex-1">
-        {prefs.engine === "vnc" ? (
+        {engine === "vnc" ? (
           <NoVnc ref={handle} name={vm.name} onStatus={setStatus} />
         ) : (
-          <Stream ref={handle} name={vm.name} codec={prefs.codec} kbps={prefs.kbps} onStatus={setStatus} onStats={setStats} />
+          <Stream
+            ref={handle}
+            name={vm.name}
+            codec={prefs.codec}
+            kbps={prefs.kbps}
+            fit={prefs.fit}
+            muted={prefs.muted}
+            onStatus={setStatus}
+            onStats={setStats}
+            onCaps={setCaps}
+          />
         )}
         {status !== "connected" && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="rounded-full bg-black/60 px-4 py-2 text-[13px] text-ink-dim backdrop-blur">{status === "connecting" ? "Connecting to the console…" : "Console disconnected, retrying…"}</div>
           </div>
         )}
-        {prefs.stats && prefs.engine === "video" && stats && (
+        {prefs.stats && engine === "video" && stats && (
           <div className="pointer-events-none absolute top-3 left-3 rounded-[10px] bg-black/65 px-2.5 py-1.5 font-mono text-[11px] leading-[1.5] text-white/85 tabular-nums">
             <div>
               {stats.codec} · {stats.transport === "webrtc" ? "WebRTC" : "WebSocket"} {stats.path && `· ${stats.path}`}
@@ -156,16 +176,20 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
         )}
         {panel && (
           <div className="glass-menu absolute top-3 right-3 z-10 w-[300px] rounded-[18px] p-3.5 text-[12.5px]" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="mb-1.5 text-ink-dim">Display</div>
-            <Segmented
-              value={prefs.engine}
-              onChange={(engine) => update({ engine })}
-              options={[
-                { value: "video", label: "Video stream" },
-                { value: "vnc", label: "Classic VNC" },
-              ]}
-            />
-            {prefs.engine === "video" && (
+            {vm.display !== "dbus" && (
+              <>
+                <div className="mb-1.5 text-ink-dim">Display</div>
+                <Segmented
+                  value={prefs.engine}
+                  onChange={(engine) => update({ engine })}
+                  options={[
+                    { value: "video", label: "Video stream" },
+                    { value: "vnc", label: "Classic VNC" },
+                  ]}
+                />
+              </>
+            )}
+            {engine === "video" && (
               <>
                 <div className="mt-3 mb-1.5 text-ink-dim">Codec</div>
                 <Segmented
@@ -181,6 +205,10 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
                 />
                 <div className="mt-3 mb-1.5 text-ink-dim">Bitrate</div>
                 <Segmented value={String(prefs.kbps)} onChange={(v) => update({ kbps: Number(v) })} options={QUALITY} />
+                <label className="mt-3 flex items-center justify-between text-ink-dim">
+                  Resize the VM to fit this window
+                  <Toggle checked={prefs.fit} onChange={(v) => update({ fit: v })} />
+                </label>
                 <label className="mt-3 flex items-center justify-between text-ink-dim">
                   Show stats
                   <Toggle checked={prefs.stats} onChange={(v) => update({ stats: v })} />
@@ -200,9 +228,14 @@ function Live({ vm, act }: { vm: Vm; act: (action: string, label: string) => voi
         <RailButton title="Send Ctrl+Alt+Del" onClick={() => handle.current?.cad()}>
           <Keyboard size={17} />
         </RailButton>
-        <RailButton title="Type clipboard text" onClick={paste}>
+        <RailButton title="Type your clipboard into the VM" onClick={paste}>
           <ClipboardPaste size={17} />
         </RailButton>
+        {caps.audio && engine === "video" && (
+          <RailButton title={prefs.muted ? "Turn sound on" : "Mute"} onClick={() => update({ muted: !prefs.muted })}>
+            {prefs.muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          </RailButton>
+        )}
         {vm.login && (
           <RailButton
             title={`Type ${vm.login.user}'s password`}
@@ -361,7 +394,7 @@ function Stopped({ vm, act, winId }: { vm: Vm; act: (action: string, label: stri
 
         {(vm.glCapable || vm.gl) && (
           <Section title="Graphics">
-            <Row label="3D acceleration" hint="Renders the desktop on max's Intel GPU (virgl). Makes GNOME, KDE and other desktops much smoother. Linux guests only.">
+            <Row label="3D acceleration" hint="Renders the desktop on max's Intel GPU and streams every frame (up to 60 fps) with sound and a shared clipboard. Linux guests only.">
               <Toggle
                 checked={vm.gl}
                 onChange={(gl) =>

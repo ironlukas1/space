@@ -35,9 +35,10 @@ type RFB struct {
 	mask   byte
 	px, py int
 
-	OnFrame  func()
-	OnResize func(w, h int)
-	OnCursor func(c Cursor)
+	OnFrame     func()
+	OnResize    func(w, h int)
+	OnCursor    func(c Cursor)
+	OnClipboard func(text string)
 }
 
 func DialRFB(path string) (*RFB, error) {
@@ -231,8 +232,20 @@ func (c *RFB) Run() error {
 			if _, err := io.ReadFull(c.r, h[:]); err != nil {
 				return err
 			}
-			if _, err := c.r.Discard(int(binary.BigEndian.Uint32(h[3:]))); err != nil {
+			n := int32(binary.BigEndian.Uint32(h[3:]))
+			if n < 0 || n > 1<<24 {
+				return fmt.Errorf("unsupported clipboard message (%d)", n)
+			}
+			text := make([]byte, n)
+			if _, err := io.ReadFull(c.r, text); err != nil {
 				return err
+			}
+			if c.OnClipboard != nil {
+				runes := make([]rune, len(text))
+				for i, b := range text {
+					runes[i] = rune(b)
+				}
+				c.OnClipboard(string(runes))
 			}
 		default:
 			return fmt.Errorf("unexpected VNC message %d", t)
@@ -376,4 +389,32 @@ func (c *RFB) CtrlAltDel() {
 	for i := len(keys) - 1; i >= 0; i-- {
 		c.Key(keys[i].ks, keys[i].sc, false)
 	}
+}
+
+func (c *RFB) Fit(w, h int) {
+	w, h = w&^7, h&^1
+	if w < 640 || h < 400 {
+		return
+	}
+	m := make([]byte, 24)
+	m[0] = 251
+	binary.BigEndian.PutUint16(m[2:], uint16(w))
+	binary.BigEndian.PutUint16(m[4:], uint16(h))
+	m[6] = 1
+	binary.BigEndian.PutUint16(m[16:], uint16(w))
+	binary.BigEndian.PutUint16(m[18:], uint16(h))
+	c.write(m)
+}
+
+func (c *RFB) SetClipboard(text string) {
+	latin := make([]byte, 0, len(text))
+	for _, r := range text {
+		if r < 256 {
+			latin = append(latin, byte(r))
+		}
+	}
+	m := make([]byte, 8, 8+len(latin))
+	m[0] = 6
+	binary.BigEndian.PutUint32(m[4:], uint32(len(latin)))
+	c.write(append(m, latin...))
 }

@@ -7,6 +7,7 @@ export type Vm = {
   variant: string | null;
   gl: boolean;
   glCapable: boolean;
+  display?: "dbus" | "vnc";
   login: { user: string } | null;
   created: string | null;
   cpus: number;

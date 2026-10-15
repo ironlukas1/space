@@ -47,6 +47,15 @@ export const BUILTINS: AppDesc[] = [
     Component: lazy(() => import("./files/Files")),
   },
   {
+    key: "dashboard",
+    name: "Dashboard",
+    category: "space",
+    icon: <BuiltinIcon app="dashboard" />,
+    kind: "builtin",
+    size: { w: 1280, h: 800 },
+    Component: lazy(() => import("./dashboard/Dashboard")),
+  },
+  {
     key: "monitor",
     name: "Live Monitor",
     category: "space",

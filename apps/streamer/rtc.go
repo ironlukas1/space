@@ -7,14 +7,18 @@ import (
 	"time"
 
 	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/cc"
+	"github.com/pion/interceptor/pkg/gcc"
 	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
 )
 
 type RTC struct {
 	pc    *webrtc.PeerConnection
+	audio *webrtc.TrackLocalStaticSample
 	track *webrtc.TrackLocalStaticRTP
 	pay   rtp.Payloader
 	mu    sync.Mutex
@@ -27,6 +31,9 @@ type RTCOptions struct {
 	Codec, Fmtp      string
 	Stun             string
 	PortMin, PortMax uint16
+	Audio            bool
+	Kbps             int
+	OnBitrate        func(bps int)
 	OnCandidate      func(webrtc.ICECandidateInit)
 	OnState          func(string)
 	OnInput          func([]byte)
@@ -49,8 +56,30 @@ func NewRTC(o RTCOptions) (*RTC, *webrtc.SessionDescription, error) {
 	if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: capability, PayloadType: 96}, webrtc.RTPCodecTypeVideo); err != nil {
 		return nil, nil, err
 	}
+	opus := webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1"}
+	if o.Audio {
+		if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opus, PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
+			return nil, nil, err
+		}
+	}
 	reg := &interceptor.Registry{}
 	if err := webrtc.RegisterDefaultInterceptors(m, reg); err != nil {
+		return nil, nil, err
+	}
+	maxBps := max(o.Kbps, 1000) * 1000
+	ccf, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
+		return gcc.NewSendSideBWE(gcc.SendSideBWEInitialBitrate(maxBps*3/4), gcc.SendSideBWEMinBitrate(800_000), gcc.SendSideBWEMaxBitrate(maxBps))
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	ccf.OnNewPeerConnection(func(_ string, est cc.BandwidthEstimator) {
+		if o.OnBitrate != nil {
+			est.OnTargetBitrateChange(o.OnBitrate)
+		}
+	})
+	reg.Add(ccf)
+	if err := webrtc.ConfigureTWCCHeaderExtensionSender(m, reg); err != nil {
 		return nil, nil, err
 	}
 	se := webrtc.SettingEngine{}
@@ -102,6 +131,14 @@ func NewRTC(o RTCOptions) (*RTC, *webrtc.SessionDescription, error) {
 			}
 		}
 	}()
+	if o.Audio {
+		at, err := webrtc.NewTrackLocalStaticSample(opus, "audio", "vm")
+		if err == nil {
+			if _, err = pc.AddTransceiverFromTrack(at, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly}); err == nil {
+				r.audio = at
+			}
+		}
+	}
 	ordered := true
 	dc, err := pc.CreateDataChannel("input", &webrtc.DataChannelInit{Ordered: &ordered})
 	if err != nil {
@@ -162,6 +199,12 @@ func (r *RTC) Write(au AU) {
 		pkt := &rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: 96, SequenceNumber: r.seq, Timestamp: ts, Marker: i == len(payloads)-1}, Payload: p}
 		r.seq++
 		r.track.WriteRTP(pkt)
+	}
+}
+
+func (r *RTC) WriteAudio(pkt []byte, d time.Duration) {
+	if r.audio != nil && r.Ready() {
+		r.audio.WriteSample(media.Sample{Data: pkt, Duration: d})
 	}
 }
 

@@ -4,7 +4,7 @@ import { isWallpaperId, type WallpaperId } from "../desktop/Wallpaper";
 
 export type Shortcut = { id: string; name: string; url: string; openIn: "tab" | "window" };
 
-export type VmStreamPrefs = { engine: "video" | "vnc"; codec: "auto" | "h264" | "h265" | "av1" | "vp9"; kbps: number; stats: boolean };
+export type VmStreamPrefs = { engine: "video" | "vnc"; codec: "auto" | "h264" | "h265" | "av1" | "vp9"; kbps: number; stats: boolean; fit: boolean; muted: boolean };
 
 export type Prefs = {
   wallpaper: WallpaperId;
@@ -23,7 +23,7 @@ const defaults: Prefs = {
   wallpaper: "saturn",
   glass: "liquid",
   wallpaperPause: "windows",
-  vmStream: { engine: "video", codec: "auto", kbps: 12000, stats: false },
+  vmStream: { engine: "video", codec: "auto", kbps: 12000, stats: false, fit: true, muted: false },
   reduceMotion: false,
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],

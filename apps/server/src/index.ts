@@ -28,6 +28,8 @@ import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, screen
 import { catalogView } from "./vm-catalog";
 import { vncSocket } from "./vnc";
 import { streamSocket } from "./stream";
+import { kumaStatus, syncKuma } from "./kuma";
+import { appsInfo } from "./appinfo";
 import {
   clearNotifications,
   expectStop,
@@ -240,6 +242,16 @@ api.post("/apps/:id/update", async (c) => {
 });
 
 api.get("/updates", async (c) => c.json(await checkAll(c.req.query("refresh") === "1")));
+
+api.get("/kuma", (c) => c.json(kumaStatus()));
+api.get("/apps-info", async (c) => c.json(await appsInfo()));
+api.post("/kuma/sync", async (c) => {
+  try {
+    return c.json(await syncKuma());
+  } catch (e) {
+    return fail(c, e);
+  }
+});
 
 api.get("/apps/:id/metrics", async (c) => {
   try {

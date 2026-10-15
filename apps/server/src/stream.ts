@@ -1,13 +1,10 @@
 import type { Context } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import { lookup } from "node:dns/promises";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { config } from "./config";
 import { isAuthed } from "./auth";
-import { vncSocketPath } from "./vms";
+import { consoleTarget, streamerBin as BIN } from "./vms";
 
-const BIN = process.env.SPACE_STREAMER ?? (existsSync("/app/bin/space-stream") ? "/app/bin/space-stream" : join(import.meta.dir, "../../streamer/space-stream"));
 const STUN = process.env.SPACE_STUN ?? "stun.cloudflare.com:3478";
 const HIGH_WATER = 2 * 1024 * 1024;
 
@@ -50,9 +47,9 @@ export const streamSocket = upgradeWebSocket((c: Context) => {
     async onOpen(_evt, ws) {
       if (!allowed) return ws.close(4401, "unauthorized");
       try {
-        const path = await vncSocketPath(name);
+        const target = await consoleTarget(name);
         const stun = await stunAddr().catch(() => "");
-        const argv = [BIN, "--vnc", path, ...(stun ? ["--stun", stun] : [])];
+        const argv = [BIN, ...("dbus" in target ? ["--dbus", target.dbus] : ["--vnc", target.vnc]), ...(stun ? ["--stun", stun] : [])];
         const cmd = config.hostExec === "nsenter" ? ["nsenter", "-t", "1", "-n", "--", ...argv] : argv;
         proc = Bun.spawn(cmd, { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
         for (const p of pending.splice(0)) toChild(p);
