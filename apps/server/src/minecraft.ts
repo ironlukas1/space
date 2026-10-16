@@ -1,56 +1,20 @@
-import { connect } from "node:net";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config";
-import { inspectContainer } from "./docker";
+import { execIn, inspectContainer } from "./docker";
 
 const CONTAINER = "minecraft";
 const dataDir = () => join(config.homelabDir, "minecraft/data");
 
-function rconPassword() {
-  const m = readFileSync(join(dataDir(), ".rcon-cli.env"), "utf8").match(/^password=(.*)$/m);
-  if (!m) throw new Error("no RCON password in .rcon-cli.env");
-  return m[1].trim();
-}
-
-function packet(id: number, type: number, body: string) {
-  const b = Buffer.alloc(14 + Buffer.byteLength(body));
-  b.writeInt32LE(b.length - 4, 0);
-  b.writeInt32LE(id, 4);
-  b.writeInt32LE(type, 8);
-  b.write(body, 12);
-  return b;
-}
-
-export function rcon(command: string, timeoutMs = 6000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const sock = connect({ host: CONTAINER, port: 25575 });
-    let buf = Buffer.alloc(0);
-    let authed = false;
-    const done = (err: Error | null, out = "") => {
-      clearTimeout(timer);
-      sock.destroy();
-      err ? reject(err) : resolve(out);
-    };
-    const timer = setTimeout(() => done(new Error("server isn't answering (the game thread may be stuck)")), timeoutMs);
-    sock.once("connect", () => sock.write(packet(1, 3, rconPassword())));
-    sock.on("error", (e) => done(e));
-    sock.on("data", (d: Buffer) => {
-      buf = Buffer.concat([buf, d]);
-      while (buf.length >= 4 && buf.length >= 4 + buf.readInt32LE(0)) {
-        const len = buf.readInt32LE(0);
-        const id = buf.readInt32LE(4);
-        const type = buf.readInt32LE(8);
-        const body = buf.toString("utf8", 12, 4 + len - 2);
-        buf = buf.subarray(4 + len);
-        if (type === 2 && !authed) {
-          if (id === -1) return done(new Error("RCON password rejected"));
-          authed = true;
-          sock.write(packet(2, 2, command));
-        } else if (authed && type === 0) return done(null, body);
-      }
-    });
-  });
+export async function rcon(command: string, timeoutMs = 6000): Promise<string> {
+  try {
+    const out = (await execIn(CONTAINER, ["rcon-cli", command], AbortSignal.timeout(timeoutMs))).trim();
+    if (/^Failed to /.test(out)) throw new Error("server isn't answering (the game thread may be stuck)");
+    return out;
+  } catch (e) {
+    if ((e as Error).name === "TimeoutError") throw new Error("server isn't answering (the game thread may be stuck)");
+    throw e;
+  }
 }
 
 const NAME = /^[A-Za-z0-9_.]{1,16}$/;

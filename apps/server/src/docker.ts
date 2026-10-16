@@ -42,6 +42,26 @@ export async function distributionDigest(ref: string): Promise<string | null> {
   return body.Descriptor?.digest ?? null;
 }
 
+export async function execIn(name: string, cmd: string[], signal: AbortSignal): Promise<string> {
+  const created = await call(`/containers/${encodeURIComponent(name)}/exec`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ Cmd: cmd, AttachStdout: true, AttachStderr: true }),
+    signal,
+  });
+  const { Id } = (await created.json()) as { Id: string };
+  const res = await call(`/exec/${Id}/start`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ Detach: false, Tty: false }),
+    signal,
+  });
+  let out = "";
+  const feed = demux((_, text) => (out += text));
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) feed(chunk);
+  return out;
+}
+
 export async function systemDf(): Promise<any> {
   return (await call("/system/df")).json();
 }
