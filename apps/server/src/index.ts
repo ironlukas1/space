@@ -22,6 +22,7 @@ import { appMetrics, hostHistory, topContainers } from "./metrics";
 import { exposures, offHosts, setExposure, type Exposure } from "./exposure";
 import { allEntities, entityStates, haAction, haConfig, publicHaConfig, saveHaConfig, testHa } from "./ha";
 import { machinePower, machines } from "./machines";
+import { pinIsSet, setPin, verifyPin } from "./private";
 import { minecraftCommand, minecraftStatus } from "./minecraft";
 import { startThumbPruning } from "./thumbs";
 import { syncTraefik } from "./traefik";
@@ -330,6 +331,25 @@ api.post("/machines/:id/power", async (c) => {
   try {
     const { on } = await c.req.json<{ on: boolean }>();
     await machinePower(c.req.param("id"), on);
+    return c.json({ ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/folders/:id/pin", (c) => c.json({ set: pinIsSet(c.req.param("id")) }));
+api.post("/folders/:id/verify", async (c) => {
+  try {
+    const { pin } = await c.req.json<{ pin: string }>();
+    return (await verifyPin(c.req.param("id"), String(pin))) ? c.json({ ok: true }) : c.json({ error: "wrong PIN" }, 401);
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+api.post("/folders/:id/pin", async (c) => {
+  try {
+    const { pin, current } = await c.req.json<{ pin: string | null; current?: string }>();
+    await setPin(c.req.param("id"), pin === null ? null : String(pin), current);
     return c.json({ ok: true });
   } catch (e) {
     return fail(c, e);

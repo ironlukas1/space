@@ -4,6 +4,8 @@ import { isWallpaperId, type WallpaperId } from "../desktop/Wallpaper";
 
 export type Shortcut = { id: string; name: string; url: string; openIn: "tab" | "window" };
 
+export type Folder = { id: string; name: string; keys: string[]; locked: boolean };
+
 export type VmStreamPrefs = { engine: "video" | "vnc"; codec: "auto" | "h264" | "h265" | "av1" | "vp9"; kbps: number; stats: boolean; fit: boolean; muted: boolean };
 
 export type Prefs = {
@@ -15,6 +17,7 @@ export type Prefs = {
   dock: string[];
   desktopWidgets: string[];
   shortcuts: Shortcut[];
+  folders: Folder[];
   iconPack: string;
   iconHue: number;
 };
@@ -28,6 +31,7 @@ const defaults: Prefs = {
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],
   shortcuts: [],
+  folders: [{ id: "adult", name: "Adult", keys: ["app:whisparr", "app:wanted"], locked: false }],
   iconPack: "default",
   iconHue: 260,
 };

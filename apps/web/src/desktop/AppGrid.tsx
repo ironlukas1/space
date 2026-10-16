@@ -1,8 +1,9 @@
-import { ExternalLink, Info, Pencil, Pin, PinOff, Play, RotateCw, Square, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { ExternalLink, Folder, FolderMinus, FolderPlus, Info, Pencil, Pin, PinOff, Play, RotateCw, Square, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { api, type AppView } from "../lib/api";
 import { launch, openAppInfo, useApps, type AppDesc } from "../apps/registry";
 import { usePrefs } from "../lib/prefs";
+import { newFolder } from "../apps/folder/actions";
 import { useMenu } from "./ContextMenu";
 
 const STATE_DOT: Record<AppView["state"], string | null> = {
@@ -18,7 +19,12 @@ export function appMenu(desc: AppDesc): Parameters<ReturnType<typeof useMenu.get
   const pins = usePrefs.getState().dock;
   const setPrefs = usePrefs.getState().set;
   const refresh = useApps.getState().refresh;
+  const folders = usePrefs.getState().folders;
+  const cur = folders.find((f) => f.keys.includes(desc.key));
+  const moveTo = (id: string) =>
+    setPrefs({ folders: usePrefs.getState().folders.map((f) => ({ ...f, keys: f.id === id ? [...f.keys.filter((k) => k !== desc.key), desc.key] : f.keys.filter((k) => k !== desc.key) })) });
   const act = (action: string) => api.post(`/apps/${app!.id}/${action}`).finally(refresh);
+  if (desc.key.startsWith("folder:")) return [{ label: "Open", icon: SquareArrowOutUpRight, onClick: () => launch(desc) }];
   return [
     { label: "Open", icon: SquareArrowOutUpRight, onClick: () => launch(desc) },
     ...(desc.href ? [{ label: "Open in new tab", icon: ExternalLink, onClick: () => window.open(desc.href!, "_blank", "noopener,noreferrer") }] : []),
@@ -49,6 +55,9 @@ export function appMenu(desc: AppDesc): Parameters<ReturnType<typeof useMenu.get
         ]
       : []),
     "sep" as const,
+    ...(cur ? [{ label: "Remove from folder", icon: FolderMinus, onClick: () => moveTo("") }] : []),
+    ...folders.filter((f) => f !== cur).map((f) => ({ label: `Move to ${f.name}`, icon: Folder, onClick: () => moveTo(f.id) })),
+    { label: "New folder with this…", icon: FolderPlus, onClick: () => newFolder([desc.key]) },
     pins.includes(desc.key)
       ? { label: "Remove from Dock", icon: PinOff, onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }
       : { label: "Keep in Dock", icon: Pin, onClick: () => setPrefs({ dock: [...pins, desc.key] }) },

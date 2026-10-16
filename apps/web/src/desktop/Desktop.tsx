@@ -1,6 +1,7 @@
-import { FolderOpen, Image, LayoutGrid, Link, LogOut, Move, SquareTerminal } from "lucide-react";
+import { FolderOpen, FolderPlus, Image, LayoutGrid, Link, LogOut, Move, SquareTerminal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import { newFolder } from "../apps/folder/actions";
 import { BUILTINS, launch, useAllApps, useApps } from "../apps/registry";
 import { useMenu } from "./ContextMenu";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -22,7 +23,7 @@ import { Wallpaper } from "./Wallpaper";
 import { WidgetBoard } from "./Widgets";
 import { WidgetPicker } from "./WidgetPicker";
 
-const ORDER = ["space", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
+const ORDER = ["space", "Folders", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
 
 export function Desktop({ name, onLogout }: { name: string; onLogout: () => void }) {
   const wallpaper = usePrefs((p) => p.wallpaper);
@@ -102,6 +103,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
   const desktopMenu = (e: React.MouseEvent) => {
     if (e.defaultPrevented) return;
     showMenu(e, [
+      { label: "New folder", icon: FolderPlus, onClick: () => newFolder([]) },
       { label: "Add shortcut", icon: Link, onClick: () => setShortcutDialog({}) },
       { label: "Edit widgets", icon: LayoutGrid, onClick: () => setPicker(true) },
       { label: "Arrange widgets", icon: Move, onClick: () => setArranging(true), disabled: widgetCount < 2 },

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { lazy, useMemo, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
-import { usePrefs, type Shortcut } from "../lib/prefs";
+import { Lock } from "lucide-react";
+import { usePrefs, type Folder, type Shortcut } from "../lib/prefs";
 import { api, type AppView } from "../lib/api";
 import manifest from "../icons/manifest.json";
 import { BuiltinIcon } from "../icons/packs";
@@ -20,6 +21,7 @@ export type AppDesc = {
   size?: { w: number; h: number };
   hidden?: boolean;
   shortcut?: Shortcut;
+  props?: Record<string, unknown>;
   Component?: LazyExoticComponent<ComponentType<BuiltinProps>>;
 };
 
@@ -181,10 +183,47 @@ export function allApps(apps: AppView[], shortcuts: Shortcut[] = usePrefs.getSta
   return [...BUILTINS, ...shortcuts.map(shortcutDesc), ...apps.map(catalogDesc)];
 }
 
+function FolderIcon({ folder }: { folder: Folder }) {
+  const apps = useApps((s) => s.apps);
+  const shortcuts = usePrefs((p) => p.shortcuts);
+  const inside = useMemo(() => {
+    const all = allApps(apps, shortcuts ?? []);
+    return folder.keys.map((k) => all.find((d) => d.key === k)).filter((d): d is AppDesc => !!d).slice(0, 4);
+  }, [apps, shortcuts, folder.keys]);
+  return (
+    <div className="relative grid h-full w-full grid-cols-2 gap-[6%] rounded-[24%] bg-white/[0.16] p-[12%] shadow-[inset_0_1px_0_rgb(255_255_255/.3),inset_0_0_0_1px_rgb(255_255_255/.1)]">
+      {folder.locked ? (
+        <div className="col-span-2 row-span-2 flex items-center justify-center text-white/90">
+          <Lock className="h-1/2 w-1/2" strokeWidth={2.2} />
+        </div>
+      ) : (
+        inside.map((d) => <div key={d.key}>{d.icon}</div>)
+      )}
+    </div>
+  );
+}
+
+export function folderDesc(f: Folder): AppDesc {
+  return {
+    key: `folder:${f.id}`,
+    name: f.name,
+    category: "Folders",
+    icon: <FolderIcon folder={f} />,
+    kind: "builtin",
+    size: { w: 640, h: 440 },
+    props: { id: f.id },
+    Component: lazy(() => import("./folder/Folder")),
+  };
+}
+
 export function useAllApps(): AppDesc[] {
   const apps = useApps((s) => s.apps);
   const shortcuts = usePrefs((p) => p.shortcuts);
-  return useMemo(() => allApps(apps, shortcuts ?? []), [apps, shortcuts]);
+  const folders = usePrefs((p) => p.folders);
+  return useMemo(() => {
+    const boxed = new Set((folders ?? []).flatMap((f) => f.keys));
+    return [...allApps(apps, shortcuts ?? []).filter((d) => !boxed.has(d.key)), ...(folders ?? []).map(folderDesc)];
+  }, [apps, shortcuts, folders]);
 }
 
 export const VM_CONSOLE: AppDesc = {
@@ -200,6 +239,10 @@ export const VM_CONSOLE: AppDesc = {
 
 export function findDesc(key: string, apps: AppView[]): AppDesc | undefined {
   if (key === "appinfo") return APP_INFO;
+  if (key.startsWith("folder:")) {
+    const f = usePrefs.getState().folders.find((x) => x.id === key.slice(7));
+    return f && folderDesc(f);
+  }
   if (key.startsWith("vm:")) return { ...VM_CONSOLE, key, name: key.slice(3) };
   return allApps(apps).find((d) => d.key === key);
 }
@@ -209,7 +252,7 @@ export function launch(desc: AppDesc, props?: Record<string, unknown>) {
     window.open(desc.href, "_blank", "noopener,noreferrer");
     return;
   }
-  const finalProps = desc.app && !desc.href ? { id: desc.app.id, ...props } : props;
+  const finalProps = desc.app && !desc.href ? { id: desc.app.id, ...props } : { ...desc.props, ...props };
   useWm.getState().open(desc.key, { title: desc.name, size: desc.size, props: finalProps });
   window.dispatchEvent(new CustomEvent("space:launch", { detail: desc.key }));
 }

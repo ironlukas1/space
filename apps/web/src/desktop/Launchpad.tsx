@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { launch, useAllApps } from "../apps/registry";
 import { AppTile } from "./AppGrid";
 
-const ORDER = ["space", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
+const ORDER = ["space", "Folders", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
 
 export function Launchpad({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
