@@ -23,6 +23,10 @@ export function subscribe(fn: Listener) {
 
 export function notify(n: Omit<Notification, "id" | "ts" | "read">) {
   const ts = Date.now();
+  const dup = db
+    .query("SELECT 1 FROM notifications WHERE source = ? AND title = ? AND body IS ? AND ts > ? LIMIT 1")
+    .get(n.source, n.title, n.body ?? null, ts - 10 * 60_000);
+  if (dup) return;
   const res = db
     .query("INSERT INTO notifications (ts, source, level, title, body, app) VALUES (?, ?, ?, ?, ?, ?)")
     .run(ts, n.source, n.level, n.title, n.body ?? null, n.app ?? null);
