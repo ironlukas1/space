@@ -197,6 +197,8 @@ export function Window({
         <div
           onPointerDown={startDrag}
           onDoubleClick={toggleMax}
+          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+          onAuxClick={(e) => e.button === 1 && !(e.target as HTMLElement).closest("button,input") && close(win.id)}
           className="relative flex h-12 shrink-0 cursor-default items-center gap-3 px-3"
         >
           {toolbar && <div className="toolbar-group relative z-[1]">{toolbar}</div>}
