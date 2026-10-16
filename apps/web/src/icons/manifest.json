@@ -52,5 +52,9 @@
   "bedrock": "/icons/bedrock.svg",
   "freedos": "/icons/freedos.svg",
   "templeos": "/icons/templeos.svg",
-  "9front": "/icons/9front.svg"
+  "9front": "/icons/9front.svg",
+  "whisparr": "/icons/whisparr.svg",
+  "cleanuparr": "/icons/cleanuparr.png",
+  "recyclarr": "/icons/recyclarr.svg",
+  "ollama": "/icons/ollama.svg"
 }

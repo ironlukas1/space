@@ -101,6 +101,42 @@ apps:
     private: { port: 8265 }
     icon: tdarr
 
+  - id: whisparr
+    name: Whisparr
+    category: Downloads
+    description: Adult library manager
+    project: media_automation
+    container: whisparr
+    url: https://whisparr.example.com
+    icon: whisparr
+
+  - id: wanted
+    name: Wanted
+    category: Media
+    description: Request and approve scenes (Jellyfin login)
+    project: media_automation
+    container: wanted
+    url: https://wanted.example.com
+    icon: wanted
+
+  - id: cleanuparr
+    name: Cleanuparr
+    category: Downloads
+    description: Cleans stalled and failed downloads
+    project: media_automation
+    container: cleanuparr
+    private: { port: 11011 }
+    icon: cleanuparr
+
+  - id: arr-helpers
+    name: Arr helpers
+    category: Downloads
+    description: Unpackerr, Recyclarr, Checkrr, Janitorr, Prefetcharr, FlareSolverr (no UI)
+    project: media_automation
+    container: unpackerr
+    helpers: [recyclarr, checkrr, janitorr, prefetcharr, flaresolverr]
+    icon: recyclarr
+
   - id: homeassistant
     name: Home Assistant
     category: Home
@@ -248,6 +284,15 @@ apps:
     project: jarvis-lab
     container: jarvis-lab
     icon: python
+
+  - id: lecture-notes
+    name: Lecture notes
+    category: Home
+    description: Whisper + Ollama lecture transcriber (API only)
+    project: lecture-notes
+    container: lecture-notes
+    helpers: [lecture-whisper, lecture-ollama]
+    icon: ollama
 
   - id: minecraft
     name: Minecraft

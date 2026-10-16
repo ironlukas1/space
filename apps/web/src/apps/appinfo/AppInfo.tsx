@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ExternalLink, Eye, FileCode2, Globe, LayoutGrid, Lock, Play, Power, RotateCw, Save, ScrollText, ShieldCheck, Square } from "lucide-react";
+import { ArrowDownToLine, ExternalLink, Eye, FileCode2, Gamepad2, Globe, LayoutGrid, Lock, Play, Power, RotateCw, Save, ScrollText, ShieldCheck, Square } from "lucide-react";
 import { appMetric, useAppsInfo } from "../../lib/appsinfo";
 import { AppStats } from "../dashboard/Dashboard";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -7,16 +7,17 @@ import { bytes, rate } from "../../lib/format";
 import { useNotify } from "../../lib/notify";
 import { AreaChart, Console, type Series } from "../Chart";
 import { CatalogIcon, launch, catalogDesc, useApps, type BuiltinProps } from "../registry";
+import Minecraft from "./Minecraft";
 import { Button, Row, Section, Segmented, Sidebar, StateBadge, Toggle } from "../ui";
 
 const CodeEditor = lazy(() => import("../CodeEditor"));
 
-type Tab = "overview" | "logs" | "compose" | "updates";
+type Tab = "control" | "overview" | "logs" | "compose" | "updates";
 
 export default function AppInfo({ props }: BuiltinProps) {
   const id = props?.id as string;
   const app = useApps((s) => s.apps.find((a) => a.id === id));
-  const [tab, setTab] = useState<Tab>((props?.tab as Tab) ?? "overview");
+  const [tab, setTab] = useState<Tab>((props?.tab as Tab) ?? (id === "minecraft" ? "control" : "overview"));
   useEffect(() => {
     if (props?.tab) setTab(props.tab as Tab);
   }, [props?.tab]);
@@ -27,6 +28,7 @@ export default function AppInfo({ props }: BuiltinProps) {
         value={tab}
         onChange={setTab}
         items={[
+          ...(id === "minecraft" ? [{ value: "control" as Tab, label: "Control", icon: <Gamepad2 size={15} /> }] : []),
           { value: "overview", label: "Overview", icon: <LayoutGrid size={15} /> },
           { value: "logs", label: "Logs", icon: <ScrollText size={15} /> },
           { value: "compose", label: "Compose & .env", icon: <FileCode2 size={15} /> },
@@ -34,6 +36,7 @@ export default function AppInfo({ props }: BuiltinProps) {
         ]}
       />
       <div className="relative min-w-0 flex-1">
+        {tab === "control" && <Minecraft />}
         {tab === "overview" && <Overview id={id} />}
         {tab === "logs" && <Logs id={id} />}
         {tab === "compose" && <Compose id={id} />}

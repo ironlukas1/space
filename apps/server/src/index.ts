@@ -22,6 +22,7 @@ import { appMetrics, hostHistory, topContainers } from "./metrics";
 import { exposures, offHosts, setExposure, type Exposure } from "./exposure";
 import { allEntities, entityStates, haAction, haConfig, publicHaConfig, saveHaConfig, testHa } from "./ha";
 import { machinePower, machines } from "./machines";
+import { minecraftCommand, minecraftStatus } from "./minecraft";
 import { startThumbPruning } from "./thumbs";
 import { syncTraefik } from "./traefik";
 import { createVm, deleteVm, diskSize, dismissJob, hostCapacity, listVms, screenshot, snapshotAction, snapshots, updateVm, vmAction, vmLogin, vmsAvailable } from "./vms";
@@ -330,6 +331,16 @@ api.post("/machines/:id/power", async (c) => {
     const { on } = await c.req.json<{ on: boolean }>();
     await machinePower(c.req.param("id"), on);
     return c.json({ ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get("/minecraft", async (c) => c.json(await minecraftStatus()));
+api.post("/minecraft/command", async (c) => {
+  try {
+    const { kind, ...args } = await c.req.json<{ kind: string } & Record<string, unknown>>();
+    return c.json(await minecraftCommand(kind, args));
   } catch (e) {
     return fail(c, e);
   }
