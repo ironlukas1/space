@@ -1,4 +1,4 @@
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -65,7 +65,7 @@ export default function Files({ props }: BuiltinProps) {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("space:files-view") as "grid" | "list") ?? "grid");
+  const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("space:files-view") === "list" ? "list" : "grid"));
   const [sort, setSort] = useState<{ by: "name" | "size" | "mtime"; desc: boolean }>({ by: "name", desc: false });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [preview, setPreview] = useState<Entry | null>(null);
@@ -435,14 +435,22 @@ export default function Files({ props }: BuiltinProps) {
                   <Button
                     key={v}
                     variant="ghost"
-                    className={`w-8 rounded-full px-0 ${view === v ? "bg-white/[0.14] text-ink" : ""}`}
+                    aria-pressed={view === v}
+                    className={`relative w-8 rounded-full px-0 ${view === v ? "text-ink" : ""}`}
                     title={v === "grid" ? "Icon view" : "List view"}
                     onClick={() => {
                       setView(v);
                       localStorage.setItem("space:files-view", v);
                     }}
                   >
-                    {v === "grid" ? <LayoutGrid size={15} /> : <List size={15} />}
+                    {view === v && (
+                      <motion.span
+                        layoutId="files-view-pill"
+                        transition={{ type: "spring", stiffness: 500, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-accent/80 shadow-[inset_0_1px_0_rgb(255_255_255/.3)]"
+                      />
+                    )}
+                    <span className={`relative ${view === v ? "text-white" : ""}`}>{v === "grid" ? <LayoutGrid size={15} /> : <List size={15} />}</span>
                   </Button>
                 ))}
               </div>
