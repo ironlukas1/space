@@ -101,14 +101,15 @@ async function download(url: string, dest: string, onProgress: (p: number | null
 }
 
 async function fetchIso(src: Source, job: Job, label: string): Promise<string> {
-  const archive = join(DIRS.isos, src.file);
+  const file = basename(src.file); // scraped from a remote listing: never let it climb out of isos/
+  const archive = join(DIRS.isos, file);
   if (!src.unpack) {
     job.step = `Downloading ${label}`;
     await download(src.url, archive, (p) => (job.progress = p));
     return archive;
   }
   if (src.unpack === "zip") {
-    const marker = join(DIRS.work, `${src.file}.iso-name`);
+    const marker = join(DIRS.work, `${file}.iso-name`);
     if (existsSync(marker)) {
       const iso = join(DIRS.isos, readFileSync(marker, "utf8").trim());
       if (existsSync(iso)) return iso;
@@ -343,7 +344,7 @@ export async function createVm(req: CreateRequest) {
   const cpus = Math.max(1, Math.min(16, Math.round(req.cpus)));
   const memoryGB = Math.max(0.5, Math.min(48, req.memoryGB));
   const diskGB = Math.max(1, Math.min(1024, Math.round(req.diskGB)));
-  if (req.iso && (req.iso.includes("/") || !existsSync(join(DIRS.isos, req.iso)))) throw new Error("That ISO isn't in VM Storage › isos");
+  if (req.iso && (basename(req.iso) !== req.iso || req.iso.startsWith(".") || !existsSync(join(DIRS.isos, req.iso)))) throw new Error("That ISO isn't in VM Storage › isos");
   if (entry.id === "custom" && !req.iso) throw new Error("Pick an ISO");
   const login = variant.cloud ? { user: (req.user || "luke").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 31) || "luke", password: req.password || crypto.randomUUID().slice(0, 12) } : null;
 
@@ -360,7 +361,7 @@ export async function createVm(req: CreateRequest) {
       job.step = `Finding the latest ${entry.name}`;
       const src = await variant.resolve();
       if (src.kind === "disk") {
-        const cached = join(DIRS.isos, src.file);
+        const cached = join(DIRS.isos, basename(src.file));
         job.step = `Downloading ${entry.name}`;
         await download(src.url, cached, (p) => (job.progress = p));
         job.step = "Preparing the disk";
@@ -456,6 +457,7 @@ const attr = (xml: string, re: RegExp) => xml.match(re)?.[1] ?? null;
 const unesc = (s: string | null) => s?.replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") ?? null;
 
 export async function vmInfo(name: string) {
+  if (name.startsWith("-")) throw new Error("Bad VM name"); // would be read as a virsh option
   const [xml, stateRaw, dominfo] = await Promise.all([virsh("dumpxml", name), virsh("domstate", name), virsh("dominfo", name).catch(() => "")]);
   const state = stateRaw.trim().replace(/\s+/g, "-");
   const disks = [...xml.matchAll(/<disk type='file' device='disk'>[\s\S]*?<source file='([^']+)'/g)].map((m) => m[1]);
@@ -589,7 +591,7 @@ export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: 
   if (patch.iso !== undefined) {
     const cd = info.cdroms.find((c) => !c.file?.endsWith("-seed.iso") && !c.file?.endsWith("virtio-win.iso")) ?? info.cdroms[0];
     if (!cd?.target) throw new Error("This VM has no CD drive");
-    if (patch.iso && (patch.iso.includes("/") || !existsSync(join(DIRS.isos, patch.iso)))) throw new Error("Unknown ISO");
+    if (patch.iso && (basename(patch.iso) !== patch.iso || patch.iso.startsWith(".") || !existsSync(join(DIRS.isos, patch.iso)))) throw new Error("Unknown ISO");
     const args = patch.iso ? ["--source", join(DIRS.isos, patch.iso)] : ["--eject"];
     await virsh("change-media", name, cd.target, ...args, "--config", ...(off ? [] : ["--live"]), "--force");
   }
@@ -612,7 +614,7 @@ export async function snapshots(name: string) {
 }
 
 export async function snapshotAction(name: string, action: "create" | "apply" | "delete", snap: string) {
-  if (!/^[\w .:-]{1,60}$/.test(snap)) throw new Error("Snapshot names use letters, digits, spaces, dots and dashes");
+  if (!/^[\w.:][\w .:-]{0,59}$/.test(snap)) throw new Error("Snapshot names use letters, digits, spaces, dots and dashes");
   const info = await vmInfo(name);
   if (info.state !== "shut-off") throw new Error("Shut the VM down first: snapshots are taken while it's off");
   const flag = { create: "-c", apply: "-a", delete: "-d" }[action];

@@ -185,6 +185,7 @@ export class SceneRenderer {
     for (const ev of ["pointerdown", "pointerup", "wheel", "keydown"]) removeEventListener(ev, this.onActivity);
     document.removeEventListener("visibilitychange", this.onActivity);
     document.removeEventListener("transitionrun", this.onTransition);
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext(); // login ↔ desktop swaps the canvas; browsers cap live contexts
     setGlassActive(false);
     delete document.documentElement.dataset.glass;
     for (const e of glassEntries()) delete e.el.dataset.glassFallback;
