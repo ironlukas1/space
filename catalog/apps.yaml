@@ -34,16 +34,6 @@ apps:
     url: https://seerr.example.com
     icon: overseerr
 
-  - id: jellystat
-    name: Jellystat
-    category: Media
-    description: Playback statistics
-    project: media_automation
-    container: jellystat
-    helpers: [jellystat-db]
-    private: { port: 3000 }
-    icon: jellystat
-
   - id: radarr
     name: Radarr
     category: Downloads

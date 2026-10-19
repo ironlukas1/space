@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { animate, motion, useMotionValue } from "motion/react";
+import { animate, motion, useDragControls, useMotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppDesc } from "../apps/registry";
 import { AppTile } from "./AppGrid";
+import { DragHandle } from "./free";
 
 const CELL_W = 108;
 const CELL_H = 122;
@@ -12,6 +13,7 @@ export function AppPager({ tiles }: { tiles: AppDesc[] }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [page, setPage] = useState(0);
   const x = useMotionValue(0);
+  const controls = useDragControls();
   const wheel = useRef({ acc: 0, lock: 0 });
 
   useLayoutEffect(() => {
@@ -64,6 +66,9 @@ export function AppPager({ tiles }: { tiles: AppDesc[] }) {
         className="flex h-[calc(100%-28px)]"
         style={{ x, width: size.w * count }}
         drag={count > 1 ? "x" : false}
+        dragListener={false}
+        dragControls={controls}
+        onPointerDown={(e) => !(e.target as HTMLElement).closest("button") && controls.start(e)}
         dragConstraints={{ left: -(count - 1) * size.w, right: 0 }}
         dragElastic={0.12}
         onDragEnd={(_, info) => {
@@ -76,7 +81,9 @@ export function AppPager({ tiles }: { tiles: AppDesc[] }) {
             <div className="grid content-start" style={{ width: gridW, gridTemplateColumns: `repeat(${cols}, ${CELL_W}px)`, gridAutoRows: `${CELL_H}px` }}>
               {items.map((d, i) => (
                 <div key={d.key} className="flex justify-center">
-                  <AppTile desc={d} index={p === page ? i : 0} />
+                  <DragHandle id={`a:${d.key}`}>
+                    <AppTile desc={d} index={p === page ? i : 0} />
+                  </DragHandle>
                 </div>
               ))}
             </div>

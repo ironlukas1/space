@@ -18,6 +18,7 @@ export type Prefs = {
   desktopWidgets: string[];
   shortcuts: Shortcut[];
   folders: Folder[];
+  positions: Record<string, { x: number; y: number }>;
   iconPack: string;
   iconHue: number;
 };
@@ -32,6 +33,7 @@ const defaults: Prefs = {
   desktopWidgets: ["storage", "memory", "system"],
   shortcuts: [],
   folders: [{ id: "adult", name: "Adult", keys: ["app:whisparr", "app:wanted"], locked: false }],
+  positions: {},
   iconPack: "default",
   iconHue: 260,
 };

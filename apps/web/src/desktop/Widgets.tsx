@@ -43,6 +43,7 @@ import { useNotify } from "../lib/notify";
 import { useHost, useOverview } from "../lib/overview";
 import { usePrefs } from "../lib/prefs";
 import { haToggle, TOGGLEABLE, useHaStates, type HaEntity } from "../lib/ha";
+import { DragHandle, usePositions } from "./free";
 
 const builtin = (key: string) => BUILTINS.find((b) => b.key === key)!;
 const open = (key: string, props?: Record<string, unknown>) => launch(builtin(key), props);
@@ -496,6 +497,7 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
   const saved = usePrefs((p) => p.desktopWidgets);
   const setPrefs = usePrefs((p) => p.set);
   const [order, setOrder] = useState(saved);
+  const positions = usePositions();
   const refs = useRef(new Map<string, HTMLDivElement>());
   const lastSwap = useRef(0);
   const dragging = useRef(false);
@@ -537,8 +539,10 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
   if (!arranging) {
     return (
       <>
-        {order.map((w) => (
-          <DesktopWidget key={w} id={w} />
+        {order.filter((w) => !positions[`w:${w}`]).map((w) => (
+          <DragHandle key={w} id={`w:${w}`}>
+            <DesktopWidget id={w} />
+          </DragHandle>
         ))}
       </>
     );
@@ -548,7 +552,7 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
     <>
       {order.map((id) => {
         const def = WIDGETS[id];
-        if (!def) return null;
+        if (!def || positions[`w:${id}`]) return null;
         return (
           <motion.div
             key={id}

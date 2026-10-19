@@ -1,6 +1,6 @@
 import { FolderOpen, FolderPlus, Image, LayoutGrid, Link, LogOut, Move, SquareTerminal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { newFolder } from "../apps/folder/actions";
 import { BUILTINS, launch, useAllApps, useApps } from "../apps/registry";
 import { useMenu } from "./ContextMenu";
@@ -13,6 +13,8 @@ import { setGlassFocus } from "../glass/registry";
 import { useWm } from "../wm/store";
 import { WindowLayer } from "../wm/WindowLayer";
 import { AppPager } from "./AppPager";
+import { AppTile } from "./AppGrid";
+import { DragHandle, useLayer, usePositions } from "./free";
 import { ContextMenuLayer } from "./ContextMenu";
 import { Dock } from "./Dock";
 import { Launchpad } from "./Launchpad";
@@ -20,7 +22,7 @@ import { NotificationCenter, Toasts } from "./Notifications";
 import { Spotlight } from "./Spotlight";
 import { TopBar } from "./TopBar";
 import { Wallpaper } from "./Wallpaper";
-import { WidgetBoard } from "./Widgets";
+import { DesktopWidget, WidgetBoard } from "./Widgets";
 import { WidgetPicker } from "./WidgetPicker";
 
 const ORDER = ["space", "Folders", "Shortcuts", "Media", "Downloads", "Home", "Tools", "Games", "System", "Sites"];
@@ -94,10 +96,24 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
     return () => setGlassFocus(false);
   }, [spotlight]);
 
-  const tiles = useMemo(
-    () =>
-      all.filter((d) => !d.hidden).sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category)),
+  const positions = usePositions();
+  const widgets = usePrefs((p) => p.desktopWidgets);
+  const setPrefs = usePrefs((p) => p.set);
+  const layerRef = useCallback((el: HTMLDivElement | null) => useLayer.setState({ el }), []);
+  const visible = useMemo(
+    () => all.filter((d) => !d.hidden).sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category)),
     [all],
+  );
+  const tiles = useMemo(() => visible.filter((d) => !positions[`a:${d.key}`]), [visible, positions]);
+  const greetingEl = (
+    <motion.h1
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
+      className="text-center text-[44px] font-semibold tracking-tight whitespace-nowrap [text-shadow:0_2px_24px_rgb(0_0_0/.45)]"
+    >
+      {hello}, {name}.
+    </motion.h1>
   );
   const settings = BUILTINS.find((b) => b.key === "settings")!;
   const desktopMenu = (e: React.MouseEvent) => {
@@ -108,6 +124,9 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
       { label: "Edit widgets", icon: LayoutGrid, onClick: () => setPicker(true) },
       { label: "Arrange widgets", icon: Move, onClick: () => setArranging(true), disabled: widgetCount < 2 },
       { label: "Change wallpaper", icon: Image, onClick: () => launch(settings, { page: "wallpaper" }) },
+      ...(Object.keys(usePrefs.getState().positions ?? {}).length
+        ? [{ label: "Reset layout", icon: Move, onClick: () => setPrefs({ positions: {} }) }]
+        : []),
       "sep",
       { label: "Open Terminal", icon: SquareTerminal, onClick: () => launch(BUILTINS.find((b) => b.key === "terminal")!) },
       { label: "Open Files", icon: FolderOpen, onClick: () => launch(BUILTINS.find((b) => b.key === "files")!) },
@@ -128,14 +147,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
           className={`mx-auto flex h-full flex-col items-center px-8 pb-2 ${widgetCount > 4 ? "max-w-[1340px] pt-[3vh]" : "max-w-[1240px] pt-[5vh]"}`}
           style={widgetCount > 4 ? ({ "--wg-w": "232px", "--wg-h": "138px", "--wg-p": "16px" } as React.CSSProperties) : undefined}
         >
-          <motion.h1
-            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-            className="text-center text-[44px] font-semibold tracking-tight [text-shadow:0_2px_24px_rgb(0_0_0/.45)]"
-          >
-            {hello}, {name}.
-          </motion.h1>
+          {!positions.greeting && <DragHandle id="greeting">{greetingEl}</DragHandle>}
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -147,6 +159,27 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
           <div className={`flex min-h-0 w-full flex-1 transition-opacity duration-300 ${widgetCount > 4 ? "mt-6" : "mt-10"} ${arranging ? "pointer-events-none opacity-25" : ""}`}>
             <AppPager tiles={tiles} />
           </div>
+        </div>
+        <div
+          ref={layerRef}
+          className="pointer-events-none absolute inset-0"
+          style={widgetCount > 4 ? ({ "--wg-w": "232px", "--wg-h": "138px", "--wg-p": "16px" } as React.CSSProperties) : undefined}
+        >
+          {Object.entries(positions).map(([id, pos]) => {
+            if (id === "greeting") return <DragHandle key={id} id={id} free={pos}>{greetingEl}</DragHandle>;
+            if (id.startsWith("w:") && widgets.includes(id.slice(2)))
+              return (
+                <DragHandle key={id} id={id} free={pos}>
+                  <DesktopWidget id={id.slice(2)} />
+                </DragHandle>
+              );
+            const d = id.startsWith("a:") && visible.find((v) => v.key === id.slice(2));
+            return d ? (
+              <DragHandle key={id} id={id} free={pos}>
+                <AppTile desc={d} />
+              </DragHandle>
+            ) : null;
+          })}
         </div>
       </div>
 
