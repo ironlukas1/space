@@ -43,7 +43,7 @@ import { useNotify } from "../lib/notify";
 import { useHost, useOverview } from "../lib/overview";
 import { usePrefs } from "../lib/prefs";
 import { haToggle, TOGGLEABLE, useHaStates, type HaEntity } from "../lib/ha";
-import { DragHandle, usePositions } from "./free";
+import { DragHandle, useLayer, usePositions } from "./free";
 
 const builtin = (key: string) => BUILTINS.find((b) => b.key === key)!;
 const open = (key: string, props?: Record<string, unknown>) => launch(builtin(key), props);
@@ -501,6 +501,7 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
   const refs = useRef(new Map<string, HTMLDivElement>());
   const lastSwap = useRef(0);
   const dragging = useRef(false);
+  const swapped = useRef(false);
   const latest = useRef(order);
   latest.current = order;
 
@@ -527,6 +528,7 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
       const r = el.getBoundingClientRect();
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
       lastSwap.current = performance.now();
+      swapped.current = true;
       setOrder((o) => {
         const next = o.filter((w) => w !== id);
         next.splice(o.indexOf(other), 0, id);
@@ -561,11 +563,24 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
             dragSnapToOrigin
             dragElastic={1}
             dragMomentum={false}
-            onDragStart={() => (dragging.current = true)}
+            onDragStart={() => {
+              dragging.current = true;
+              swapped.current = false;
+            }}
             onDrag={(_, info) => onDrag(id, info.point.x, info.point.y)}
-            onDragEnd={() => {
+            onDragEnd={(_, info) => {
               dragging.current = false;
-              setPrefs({ desktopWidgets: latest.current });
+              const el = refs.current.get(id);
+              const layer = useLayer.getState().el;
+              if (swapped.current || !el || !layer || Math.hypot(info.offset.x, info.offset.y) < 24) {
+                setPrefs({ desktopWidgets: latest.current });
+                return;
+              }
+              const r = el.getBoundingClientRect();
+              const a = layer.getBoundingClientRect();
+              const x = Math.min(0.96, Math.max(0, (r.left - a.left) / a.width));
+              const y = Math.min(0.96, Math.max(0, (r.top - a.top) / a.height));
+              setPrefs({ positions: { ...usePrefs.getState().positions, [`w:${id}`]: { x, y } } });
             }}
             whileDrag={{ scale: 1.05, zIndex: 20 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
@@ -608,7 +623,7 @@ export function WidgetBoard({ arranging, onDone, onAdd }: { arranging: boolean; 
         animate={{ y: 0, opacity: 1 }}
         className="glass-menu fixed top-[42px] left-1/2 z-[95001] flex -translate-x-1/2 items-center gap-1 rounded-full p-1.5 pl-4"
       >
-        <span className="mr-2 text-[13px] text-ink-dim">Drag widgets to rearrange</span>
+        <span className="mr-2 text-[13px] text-ink-dim">Drag onto a widget to swap, or drop anywhere to place</span>
         <button onClick={onAdd} className="h-8 rounded-full px-3.5 text-[13px] font-medium hover:bg-white/[0.1]">
           Add
         </button>
