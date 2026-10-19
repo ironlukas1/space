@@ -154,4 +154,15 @@ export const useWm = create<State>((set, get) => ({
   setInteracting: (v) => set({ interacting: v }),
 }));
 
+addEventListener("resize", () =>
+  useWm.setState((s) => ({
+    wins: s.wins.map((w) => {
+      if (w.mode !== "normal") return w;
+      const a = workArea();
+      const c = clampRect(w);
+      return { ...w, ...c, x: Math.max(a.x, Math.min(c.x, a.x + a.w - c.w)), y: Math.max(a.y, Math.min(c.y, a.y + a.h - c.h)) };
+    }),
+  })),
+);
+
 export const dockRects = new Map<string, DOMRect>();

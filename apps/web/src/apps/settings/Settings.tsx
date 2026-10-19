@@ -358,9 +358,10 @@ function UpdatesPage() {
   };
   const sorted = [...apps].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
   const count = apps.filter((a) => rank(a.id) === 0).length;
+  const unknown = apps.filter((a) => rank(a.id) === 1).length;
   return (
     <Section
-      title={result ? (count ? `${count} app${count === 1 ? "" : "s"} can be updated` : "All apps are up to date") : "Updates"}
+      title={result ? (count ? `${count} app${count === 1 ? "" : "s"} can be updated` : unknown ? `${unknown} app${unknown === 1 ? "" : "s"} couldn't be checked` : "All apps are up to date") : "Updates"}
       aside={
         <Button disabled={checking} onClick={() => check(true)}>
           <RotateCw size={14} className={checking ? "animate-spin" : ""} /> {checking ? "Checking…" : "Check all"}
@@ -371,7 +372,7 @@ function UpdatesPage() {
       {sorted.map((a) => {
         const r = result?.[a.id];
         const avail = r?.filter((x) => x.status === "available").length ?? 0;
-        const text = !r ? "…" : avail ? `${avail} image${avail === 1 ? "" : "s"} behind` : r.every((x) => x.status === "local") ? "built locally" : r.some((x) => x.status === "unknown") ? "couldn't check" : "up to date";
+        const text = !r ? "…" : avail ? `${avail} image${avail === 1 ? "" : "s"} behind` : r.every((x) => x.status === "missing") ? "not installed" : r.every((x) => x.status === "local") ? "built locally" : r.some((x) => x.status === "unknown") ? "couldn't check" : "up to date";
         return (
           <div key={a.id} className="flex items-center gap-3 border-b border-white/[0.06] py-2 last:border-0">
             <span className="h-8 w-8 shrink-0">

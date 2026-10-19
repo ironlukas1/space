@@ -341,6 +341,7 @@ export async function createVm(req: CreateRequest) {
   const existing = await listNames();
   if (existing.includes(req.name)) throw new Error(`${req.name} already exists`);
   if (jobs.get(req.name) && !jobs.get(req.name)!.done) throw new Error(`${req.name} is already being created`);
+  if (![req.cpus, req.memoryGB, req.diskGB].every(Number.isFinite)) throw new Error("CPU, memory and disk size must be numbers");
   const cpus = Math.max(1, Math.min(16, Math.round(req.cpus)));
   const memoryGB = Math.max(0.5, Math.min(48, req.memoryGB));
   const diskGB = Math.max(1, Math.min(1024, Math.round(req.diskGB)));

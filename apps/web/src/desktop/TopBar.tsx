@@ -20,7 +20,7 @@ export function TopBar({ onSpotlight, onLogout, onNotifications, unread }: { onS
 
   return (
     <div
-      className="fixed inset-x-0 top-0 flex h-[30px] items-center gap-4 px-4 text-[13px]"
+      className="fixed inset-x-0 top-0 flex h-[30px] items-center gap-4 px-4 text-[13px] whitespace-nowrap"
       style={{
         zIndex: 95000,
         background: "linear-gradient(180deg, rgb(4 6 14 / 0.55), rgb(4 6 14 / 0.18) 70%, transparent)",
@@ -65,7 +65,7 @@ export function TopBar({ onSpotlight, onLogout, onNotifications, unread }: { onS
         </button>
       )}
       <div className="ml-auto flex items-center gap-3.5 text-ink/85">
-        <span className="tabular-nums text-ink-dim" title="CPU">
+        <span className="hidden tabular-nums text-ink-dim sm:inline" title="CPU">
           CPU {pct(o?.live?.cpu.percent)}
         </span>
         <button title="Search (Ctrl K)" onClick={onSpotlight} className="hover:text-ink">

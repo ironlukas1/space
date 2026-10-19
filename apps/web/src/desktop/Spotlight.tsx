@@ -227,7 +227,7 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
               )}
               {show("actions") && (q || scope === "actions") && (
                 <Command.Group heading="Actions">
-                  {apps.flatMap((a) => [
+                  {apps.filter((a) => a.state !== "missing").flatMap((a) => [
                     <Item key={`r${a.id}`} value={`restart ${a.name}`} icon={<ActionIcon icon={RotateCw} />} suffix={a.name} onSelect={() => act(a.id, a.name, "restart")}>
                       Restart {a.name}
                     </Item>,

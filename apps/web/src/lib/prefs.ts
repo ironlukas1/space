@@ -33,7 +33,7 @@ const defaults: Prefs = {
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],
   shortcuts: [],
-  folders: [{ id: "private", name: "Private", keys: ["app:whisparr", "app:wanted"], locked: false }],
+  folders: [],
   positions: {},
   iconPack: "default",
   iconHue: 260,
@@ -68,6 +68,8 @@ export const usePrefs = create<Prefs & { loaded: boolean; set: (patch: Partial<P
       const merged = { ...defaults, ...local(), ...(remote ?? {}) };
       if (!isWallpaperId(merged.wallpaper)) merged.wallpaper = defaults.wallpaper;
       if (!["liquid", "frosted", "lowpower"].includes(merged.glass)) merged.glass = defaults.glass;
+      const gone = ["app:whisparr", "app:wanted"];
+      merged.folders = merged.folders.map((f) => ({ ...f, keys: f.keys.filter((k) => !gone.includes(k)) })).filter((f) => !(f.id === "private" && !f.keys.length));
       merged.vmStream = { ...defaults.vmStream, ...(merged.vmStream ?? {}) };
       set({ ...merged, loaded: true });
     },

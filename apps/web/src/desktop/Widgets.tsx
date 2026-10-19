@@ -294,32 +294,44 @@ function weatherIcon(code: number, day: boolean): [LucideIcon, string] {
 }
 
 function WeatherBody() {
-  const w = useWeather((s) => s.w);
+  const cached = useWeather((s) => s.w);
   const place = usePrefs((p) => p.weather);
   const at = `${place.lat},${place.lon}`;
+  const w = cached?.at === at ? cached : null;
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (w && w.at === at && Date.now() - w.ts < 600_000) return;
-    fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
-    )
-      .then((r) => r.json())
-      .then((d) =>
-        useWeather.setState({
-          w: {
-            temp: d.current.temperature_2m,
-            code: d.current.weather_code,
-            day: !!d.current.is_day,
-            hi: d.daily.temperature_2m_max[0],
-            lo: d.daily.temperature_2m_min[0],
-            wind: d.current.wind_speed_10m,
-            ts: Date.now(),
-            at,
-          },
-        }),
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
       )
-      .catch(() => {});
+        .then((r) => r.json())
+        .then((d) => {
+          useWeather.setState({
+            w: {
+              temp: d.current.temperature_2m,
+              code: d.current.weather_code,
+              day: !!d.current.is_day,
+              hi: d.daily.temperature_2m_max[0],
+              lo: d.daily.temperature_2m_min[0],
+              wind: d.current.wind_speed_10m,
+              ts: Date.now(),
+              at,
+            },
+          });
+          setFailed(false);
+          timer = setTimeout(load, 600_000);
+        })
+        .catch(() => {
+          setFailed(true);
+          timer = setTimeout(load, 60_000);
+        });
+    const fresh = useWeather.getState().w;
+    if (fresh?.at === at && Date.now() - fresh.ts < 600_000) timer = setTimeout(load, 600_000 - (Date.now() - fresh.ts));
+    else load();
+    return () => clearTimeout(timer);
   }, [at]);
-  const [Icon, label] = w ? weatherIcon(w.code, w.day) : [Cloud, "…"];
+  const [Icon, label] = w ? weatherIcon(w.code, w.day) : [Cloud, failed ? "Weather unavailable" : "…"];
   return (
     <div className="flex h-full flex-col">
       <div className="text-[13px] text-ink-dim">{place.name}</div>

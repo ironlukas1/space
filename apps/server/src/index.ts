@@ -59,6 +59,11 @@ app.use("*", async (c, next) => {
 app.use("/api/*", csrfGuard);
 app.route("/api/auth", auth);
 app.get("/api/health", (c) => c.json({ ok: true }));
+app.onError((e, c) => {
+  const bad = e instanceof SyntaxError;
+  if (!bad) console.error("[space]", c.req.method, c.req.path, e);
+  return c.json({ error: bad ? "invalid JSON" : e.message || "server error" }, bad ? 400 : 500);
+});
 app.get("/api/terminal", terminalSocket);
 app.get("/api/vms/:name/vnc", vncSocket);
 app.get("/api/vms/:name/stream", streamSocket);
@@ -319,6 +324,7 @@ api.get("/ha/states", async (c) => {
 api.post("/ha/action", async (c) => {
   try {
     const { entity, action } = await c.req.json<{ entity: string; action: "toggle" | "turn_on" | "turn_off" | "press" }>();
+    if (typeof entity !== "string" || !entity.includes(".")) throw new Error("bad entity");
     await haAction(entity, action);
     return c.json({ ok: true });
   } catch (e) {
@@ -465,7 +471,7 @@ api.get("/hooks", (c) => {
 api.get("/prefs", (c) => c.json(kvGet("prefs") ?? null));
 api.put("/prefs", async (c) => {
   const prefs = await c.req.json();
-  if (typeof prefs !== "object" || prefs === null || JSON.stringify(prefs).length > 64_000)
+  if (typeof prefs !== "object" || prefs === null || Array.isArray(prefs) || JSON.stringify(prefs).length > 64_000)
     return c.json({ error: "bad prefs" }, 400);
   kvSet("prefs", prefs);
   return c.json({ ok: true });

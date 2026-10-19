@@ -91,24 +91,6 @@ apps:
     private: { port: 8265 }
     icon: tdarr
 
-  - id: whisparr
-    name: Whisparr
-    category: Downloads
-    description: Library manager
-    project: media_automation
-    container: whisparr
-    url: https://whisparr.example.com
-    icon: whisparr
-
-  - id: wanted
-    name: Wanted
-    category: Media
-    description: Request and approve scenes (Jellyfin login)
-    project: media_automation
-    container: wanted
-    url: https://wanted.example.com
-    icon: wanted
-
   - id: cleanuparr
     name: Cleanuparr
     category: Downloads
