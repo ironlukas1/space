@@ -1,6 +1,6 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 
 export type MenuEntry = { label: string; onClick?: () => void; danger?: boolean; disabled?: boolean; icon?: LucideIcon; sub?: MenuEntry[] };
@@ -21,7 +21,7 @@ export const useMenu = create<MenuState>((set) => ({
   hide: () => set({ menu: null }),
 }));
 
-function Row({ item, hasIcons, onPick }: { item: MenuEntry; hasIcons?: boolean; onPick: () => void }) {
+function Row({ item, hasIcons, active, onPick }: { item: MenuEntry; hasIcons?: boolean; active?: boolean; onPick: () => void }) {
   return (
     <button
       disabled={item.disabled}
@@ -30,12 +30,71 @@ function Row({ item, hasIcons, onPick }: { item: MenuEntry; hasIcons?: boolean; 
         onPick();
         item.onClick?.();
       }}
-      className={`group flex h-8 w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left font-medium transition-colors duration-75 hover:bg-accent/85 hover:text-white hover:shadow-[inset_0_1px_0_rgb(255_255_255/.25)] disabled:opacity-40 disabled:hover:bg-transparent ${item.sub ? "group-hover/sub:bg-accent/85 group-hover/sub:text-white" : ""} ${item.danger ? "text-[#ff8f8f] hover:bg-bad/85" : "text-ink/95"}`}
+      className={`group flex h-8 w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left font-medium transition-colors duration-75 hover:bg-accent/85 hover:text-white hover:shadow-[inset_0_1px_0_rgb(255_255_255/.25)] disabled:opacity-40 disabled:hover:bg-transparent ${active ? "bg-accent/85 text-white" : ""} ${item.danger ? "text-[#ff8f8f] hover:bg-bad/85" : "text-ink/95"}`}
     >
       {hasIcons && <span className="flex w-4 justify-center opacity-80 group-hover:opacity-100">{item.icon && <item.icon size={15} strokeWidth={1.9} />}</span>}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.sub && <ChevronRight size={14} className="opacity-70" />}
     </button>
+  );
+}
+
+type Pt = { x: number; y: number };
+const side = (p: Pt, a: Pt, b: Pt) => (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+const inTriangle = (p: Pt, a: Pt, b: Pt, c: Pt) => {
+  const d1 = side(p, a, b);
+  const d2 = side(p, b, c);
+  const d3 = side(p, c, a);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+};
+
+function SubRow({ item, hasIcons, flipX, onPick }: { item: MenuEntry; hasIcons?: boolean; flipX: boolean; onPick: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let prev: Pt | null = null;
+    let timer = 0;
+    const onMove = (e: PointerEvent) => {
+      clearTimeout(timer);
+      const here = { x: e.clientX, y: e.clientY };
+      const r = panel.current?.getBoundingClientRect();
+      if (wrap.current?.contains(e.target as Node) || !r) {
+        prev = here;
+        return;
+      }
+      // Moving toward the submenu: stay open while the pointer is inside the triangle from its last in-row position to the panel's near edge.
+      const edge = flipX ? r.right : r.left;
+      if (prev && inTriangle(here, prev, { x: edge, y: r.top }, { x: edge, y: r.bottom })) {
+        timer = window.setTimeout(() => setOpen(false), 300);
+        return;
+      }
+      setOpen(false);
+    };
+    addEventListener("pointermove", onMove);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("pointermove", onMove);
+    };
+  }, [open, flipX]);
+
+  return (
+    <div ref={wrap} className="relative" onPointerEnter={() => setOpen(true)}>
+      <Row item={item} hasIcons={hasIcons} active={open} onPick={() => {}} />
+      {open && (
+        <div
+          ref={panel}
+          className="glass-menu absolute top-[-6px] w-[208px] rounded-[18px] p-1.5"
+          style={flipX ? { right: "calc(100% + 8px)" } : { left: "calc(100% + 8px)" }}
+        >
+          {item.sub!.map((s, j) => (
+            <Row key={j} item={s} hasIcons onPick={onPick} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -82,16 +141,7 @@ export function ContextMenuLayer() {
             item === "sep" ? (
               <div key={i} className="mx-2.5 my-[5px] h-px bg-white/[0.12]" />
             ) : item.sub ? (
-              <div key={i} className="group/sub relative">
-                <Row item={item} hasIcons={hasIcons} onPick={() => {}} />
-                <div
-                  className={`glass-menu absolute top-[-6px] hidden w-[208px] rounded-[18px] p-1.5 group-hover/sub:block ${flipX ? "right-[calc(100%-4px)]" : "left-[calc(100%-4px)]"}`}
-                >
-                  {item.sub.map((s, j) => (
-                    <Row key={j} item={s} hasIcons onPick={hide} />
-                  ))}
-                </div>
-              </div>
+              <SubRow key={i} item={item} hasIcons={hasIcons} flipX={flipX} onPick={hide} />
             ) : (
               <Row key={i} item={item} hasIcons={hasIcons} onPick={hide} />
             ),
