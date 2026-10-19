@@ -203,6 +203,8 @@ function FolderIcon({ folder }: { folder: Folder }) {
   );
 }
 
+const FolderApp = lazy(() => import("./folder/Folder"));
+
 export function folderDesc(f: Folder): AppDesc {
   return {
     key: `folder:${f.id}`,
@@ -212,7 +214,7 @@ export function folderDesc(f: Folder): AppDesc {
     kind: "builtin",
     size: { w: 640, h: 440 },
     props: { id: f.id },
-    Component: lazy(() => import("./folder/Folder")),
+    Component: FolderApp,
   };
 }
 

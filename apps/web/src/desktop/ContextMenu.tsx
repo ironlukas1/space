@@ -1,6 +1,7 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { create } from "zustand";
 
 export type MenuEntry = { label: string; onClick?: () => void; danger?: boolean; disabled?: boolean; icon?: LucideIcon; sub?: MenuEntry[] };
@@ -49,9 +50,16 @@ const inTriangle = (p: Pt, a: Pt, b: Pt, c: Pt) => {
 };
 
 function SubRow({ item, hasIcons, flipX, onPick }: { item: MenuEntry; hasIcons?: boolean; flipX: boolean; onPick: () => void }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const open = pos !== null;
   const wrap = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const setOpen = (v: boolean) => {
+    if (!v) return setPos(null);
+    const r = wrap.current!.getBoundingClientRect();
+    const h = item.sub!.length * 32 + 12;
+    setPos({ x: flipX ? r.left - 16 - 208 : r.right + 16, y: Math.max(8, Math.min(r.top - 6, innerHeight - h - 8)) });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +69,7 @@ function SubRow({ item, hasIcons, flipX, onPick }: { item: MenuEntry; hasIcons?:
       clearTimeout(timer);
       const here = { x: e.clientX, y: e.clientY };
       const r = panel.current?.getBoundingClientRect();
-      if (wrap.current?.contains(e.target as Node) || !r) {
+      if (wrap.current?.contains(e.target as Node) || panel.current?.contains(e.target as Node) || !r) {
         prev = here;
         return;
       }
@@ -83,17 +91,22 @@ function SubRow({ item, hasIcons, flipX, onPick }: { item: MenuEntry; hasIcons?:
   return (
     <div ref={wrap} className="relative" onPointerEnter={() => setOpen(true)}>
       <Row item={item} hasIcons={hasIcons} active={open} onPick={() => {}} />
-      {open && (
-        <div
-          ref={panel}
-          className="glass-menu absolute top-[-6px] w-[208px] rounded-[18px] p-1.5"
-          style={flipX ? { right: "calc(100% + 16px)" } : { left: "calc(100% + 16px)" }}
-        >
-          {item.sub!.map((s, j) => (
-            <Row key={j} item={s} hasIcons onPick={onPick} />
-          ))}
-        </div>
-      )}
+      {pos &&
+        createPortal(
+          // Portaled out of the animated menu: a backdrop-filter nested inside a transformed parent can't blur the wallpaper.
+          <div
+            ref={panel}
+            className="glass-menu fixed w-[208px] rounded-[18px] p-1.5 text-[13px]"
+            style={{ left: pos.x, top: pos.y, zIndex: 200001 }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            {item.sub!.map((s, j) => (
+              <Row key={j} item={s} hasIcons onPick={onPick} />
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

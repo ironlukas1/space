@@ -380,12 +380,12 @@ export default function Files({ props }: BuiltinProps) {
       <div className="relative flex min-w-0 flex-1 flex-col">
         <div className="flex h-14 shrink-0 items-center gap-2 px-3">
           <div className="toolbar-group">
-            <Button variant="ghost" className="w-8 rounded-full px-0" disabled={history.index <= 0} onClick={() => setHistory((h) => ({ ...h, index: h.index - 1 }))}>
+            <Button variant="ghost" className="h-7 w-7 rounded-full px-0" disabled={history.index <= 0} onClick={() => setHistory((h) => ({ ...h, index: h.index - 1 }))}>
               <ArrowLeft size={15} />
             </Button>
             <Button
               variant="ghost"
-              className="w-8 rounded-full px-0"
+              className="h-7 w-7 rounded-full px-0"
               disabled={history.index >= history.stack.length - 1}
               onClick={() => setHistory((h) => ({ ...h, index: h.index + 1 }))}
             >
@@ -437,7 +437,7 @@ export default function Files({ props }: BuiltinProps) {
                     key={v}
                     variant="ghost"
                     aria-pressed={view === v}
-                    className={`relative w-8 rounded-full px-0 ${view === v ? "text-ink" : ""}`}
+                    className={`relative h-7 w-7 rounded-full px-0 ${view === v ? "text-ink" : ""}`}
                     title={v === "grid" ? "Icon view" : "List view"}
                     onClick={() => {
                       setView(v);
@@ -456,10 +456,10 @@ export default function Files({ props }: BuiltinProps) {
                 ))}
               </div>
               <div className="toolbar-group">
-                <Button variant="ghost" className="w-8 rounded-full px-0" title="New folder" onClick={newFolder}>
+                <Button variant="ghost" className="h-7 w-7 rounded-full px-0" title="New folder" onClick={newFolder}>
                   <FolderPlus size={15} />
                 </Button>
-                <Button variant="ghost" className="w-8 rounded-full px-0" title="Upload files" onClick={() => fileInput.current?.click()}>
+                <Button variant="ghost" className="h-7 w-7 rounded-full px-0" title="Upload files" onClick={() => fileInput.current?.click()}>
                   <Upload size={15} />
                 </Button>
               </div>
