@@ -15,7 +15,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors disabled:opacity-50 ${styles} ${className}`}
+      className={`inline-flex ${/(^|\s)h-/.test(className) ? "" : "h-8"} items-center justify-center gap-1.5 rounded-lg ${/(^|\s)px-/.test(className) ? "" : "px-3"} text-[13px] font-medium transition-colors disabled:opacity-50 ${styles} ${className}`}
     />
   );
 }
