@@ -15,7 +15,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: { error?: string } | null = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {} // a proxy error page (502/504) isn't JSON
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth")) window.dispatchEvent(new Event("space:unauthorized"));
     throw new ApiError(res.status, data?.error ?? res.statusText);
