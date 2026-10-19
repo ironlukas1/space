@@ -20,7 +20,7 @@ export default function AppInfo({ props }: BuiltinProps) {
   const [tab, setTab] = useState<Tab>((props?.tab as Tab) ?? (id === "minecraft" ? "control" : "overview"));
   useEffect(() => {
     if (props?.tab) setTab(props.tab as Tab);
-  }, [props?.tab]);
+  }, [props]);
   if (!app) return <div className="p-6 text-ink-dim">Unknown app.</div>;
   return (
     <div className="absolute inset-0 flex">
@@ -494,6 +494,15 @@ function Logs({ id }: { id: string }) {
     };
     es.addEventListener("stdout", handler(false));
     es.addEventListener("stderr", handler(true));
+    let opened = false;
+    es.onopen = () => {
+      // The browser reconnects when the stream ends and the server replays the tail, so start clean to avoid duplicates.
+      if (opened) {
+        pending = [];
+        setLines([]);
+      }
+      opened = true;
+    };
     return () => {
       es.close();
       clearInterval(flush);

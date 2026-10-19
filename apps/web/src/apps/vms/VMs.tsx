@@ -202,6 +202,8 @@ function Wizard({ onClose }: { onClose: () => void }) {
   const [catalog, setCatalog] = useState<CatalogOs[] | null>(null);
   const [host, setHost] = useState<HostCap | null>(null);
   const [pick, setPick] = useState<{ os: CatalogOs; variant: CatalogVariant } | null>(null);
+  const picked = useRef(pick);
+  picked.current = pick;
 
   useEffect(() => {
     let n = 0;
@@ -215,7 +217,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
       .get<HostCap>("/vms/host")
       .then(setHost)
       .catch(() => {});
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (pick ? setPick(null) : onClose());
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (picked.current ? setPick(null) : onClose());
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);

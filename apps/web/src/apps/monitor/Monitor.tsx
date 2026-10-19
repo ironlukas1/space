@@ -70,7 +70,7 @@ export default function Monitor({ props }: BuiltinProps) {
   }, []);
   useEffect(() => {
     if (props?.host) setHost(props.host as string);
-  }, [props?.host]);
+  }, [props]);
 
   return (
     <div className="absolute inset-0 flex flex-col">

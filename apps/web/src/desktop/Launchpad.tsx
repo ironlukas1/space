@@ -12,7 +12,8 @@ export function Launchpad({ onClose }: { onClose: () => void }) {
   const all = useAllApps();
   const list = useMemo(() => all.filter((d) => !d.hidden), [all]);
   const filtered = list.filter((d) => `${d.name} ${d.description ?? ""} ${d.category}`.toLowerCase().includes(q.toLowerCase()));
-  const groups = ORDER.map((c) => ({ c, items: filtered.filter((d) => d.category === c) })).filter((g) => g.items.length);
+  const cats = [...ORDER, ...new Set(filtered.map((d) => d.category).filter((c) => !ORDER.includes(c)))];
+  const groups = cats.map((c) => ({ c, items: filtered.filter((d) => d.category === c) })).filter((g) => g.items.length);
 
   useEffect(() => {
     input.current?.focus();

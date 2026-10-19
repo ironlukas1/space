@@ -18,7 +18,7 @@ export default function Settings({ props }: BuiltinProps) {
   const [page, setPage] = useState<Page>((props?.page as Page) ?? "wallpaper");
   useEffect(() => {
     if (props?.page) setPage(props.page as Page);
-  }, [props?.page]);
+  }, [props]); // the object itself, so launching the same page again still navigates after the user moved away
   return (
     <div className="absolute inset-0 flex">
       <Sidebar

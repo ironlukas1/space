@@ -415,7 +415,7 @@ function HomeBody() {
             title={e.name}
             onClick={(ev) => {
               ev.stopPropagation();
-              if (toggle) haToggle(e).catch(() => {});
+              if (toggle) haToggle(e).catch((err) => useNotify.getState().toast({ title: `Couldn't toggle ${e.name}`, body: String(err.message ?? err), level: "error" }));
             }}
             className={`flex min-w-0 flex-col justify-between rounded-[12px] px-2 py-1.5 text-left transition-colors ${on ? "bg-white/[0.22] shadow-[inset_0_1px_0_rgb(255_255_255/.3)]" : "bg-white/[0.07] hover:bg-white/[0.11]"} ${toggle ? "" : "cursor-default"}`}
           >
