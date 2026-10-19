@@ -13,13 +13,30 @@ type Account = { name: string; passwordHash: string; totpSecret: string; lastCou
 
 const COOKIE = "space_session";
 
+// Cloudflare's published IPv4 ranges (cloudflare.com/ips-v4). Traefik replaces X-Forwarded-For with the TCP peer, so a
+// request that hit the origin directly can't pass as Cloudflare and spoof CF-Connecting-IP to dodge the login lockout.
+// shortcut: static list, refresh it if Cloudflare adds ranges (a stale list only degrades to per-edge-IP lockout).
+const CF_V4 = [
+  "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
+  "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+].map((cidr) => {
+  const [ip, bits] = cidr.split("/");
+  return { net: ipv4ToInt(ip), mask: (~0 << (32 - Number(bits))) >>> 0 };
+});
+
+function ipv4ToInt(ip: string) {
+  return ip.split(".").reduce((n, o) => ((n << 8) | Number(o)) >>> 0, 0);
+}
+
+export const fromCloudflare = (ip: string) => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && CF_V4.some((r) => ((ipv4ToInt(ip) & r.mask) >>> 0) === r.net);
+
 export function clientIp(c: Context): string {
-  if (config.trustCloudflare) {
+  const xff = c.req.header("x-forwarded-for")?.split(",")[0].trim();
+  if (config.trustCloudflare && xff && fromCloudflare(xff)) {
     const cf = c.req.header("cf-connecting-ip");
     if (cf) return cf;
   }
-  const xff = c.req.header("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
+  if (xff) return xff;
   try {
     return getConnInfo(c).remote.address ?? "unknown";
   } catch {
