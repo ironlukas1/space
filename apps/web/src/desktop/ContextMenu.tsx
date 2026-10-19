@@ -87,7 +87,7 @@ function SubRow({ item, hasIcons, flipX, onPick }: { item: MenuEntry; hasIcons?:
         <div
           ref={panel}
           className="glass-menu absolute top-[-6px] w-[208px] rounded-[18px] p-1.5"
-          style={flipX ? { right: "calc(100% + 8px)" } : { left: "calc(100% + 8px)" }}
+          style={flipX ? { right: "calc(100% + 16px)" } : { left: "calc(100% + 16px)" }}
         >
           {item.sub!.map((s, j) => (
             <Row key={j} item={s} hasIcons onPick={onPick} />
@@ -104,13 +104,14 @@ export function ContextMenuLayer() {
   useEffect(() => {
     if (!menu) return;
     const close = () => hide();
+    const onBlur = () => document.activeElement?.tagName === "IFRAME" && hide();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide();
     addEventListener("pointerdown", close);
-    addEventListener("blur", close);
+    addEventListener("blur", onBlur);
     addEventListener("keydown", onKey);
     return () => {
       removeEventListener("pointerdown", close);
-      removeEventListener("blur", close);
+      removeEventListener("blur", onBlur);
       removeEventListener("keydown", onKey);
     };
   }, [menu]);
