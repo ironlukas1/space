@@ -56,7 +56,9 @@ export function appMenu(desc: AppDesc): Parameters<ReturnType<typeof useMenu.get
       : []),
     "sep" as const,
     ...(cur ? [{ label: "Remove from folder", icon: FolderMinus, onClick: () => moveTo("") }] : []),
-    ...folders.filter((f) => f !== cur).map((f) => ({ label: `Move to ${f.name}`, icon: Folder, onClick: () => moveTo(f.id) })),
+    ...(folders.some((f) => f !== cur)
+      ? [{ label: "Move to folder", icon: Folder, sub: folders.filter((f) => f !== cur).map((f) => ({ label: f.name, icon: Folder, onClick: () => moveTo(f.id) })) }]
+      : []),
     { label: "New folder with this…", icon: FolderPlus, onClick: () => newFolder([desc.key]) },
     pins.includes(desc.key)
       ? { label: "Remove from Dock", icon: PinOff, onClick: () => setPrefs({ dock: pins.filter((k) => k !== desc.key) }) }

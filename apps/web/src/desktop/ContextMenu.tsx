@@ -1,9 +1,10 @@
-import type { LucideIcon } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { create } from "zustand";
 
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; icon?: LucideIcon } | "sep";
+export type MenuEntry = { label: string; onClick?: () => void; danger?: boolean; disabled?: boolean; icon?: LucideIcon; sub?: MenuEntry[] };
+export type MenuItem = MenuEntry | "sep";
 
 type MenuState = {
   menu: { x: number; y: number; items: MenuItem[] } | null;
@@ -19,6 +20,24 @@ export const useMenu = create<MenuState>((set) => ({
   },
   hide: () => set({ menu: null }),
 }));
+
+function Row({ item, hasIcons, onPick }: { item: MenuEntry; hasIcons?: boolean; onPick: () => void }) {
+  return (
+    <button
+      disabled={item.disabled}
+      onClick={() => {
+        if (item.sub) return;
+        onPick();
+        item.onClick?.();
+      }}
+      className={`group flex h-8 w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left font-medium transition-colors duration-75 hover:bg-accent/85 hover:text-white hover:shadow-[inset_0_1px_0_rgb(255_255_255/.25)] disabled:opacity-40 disabled:hover:bg-transparent ${item.sub ? "group-hover/sub:bg-accent/85 group-hover/sub:text-white" : ""} ${item.danger ? "text-[#ff8f8f] hover:bg-bad/85" : "text-ink/95"}`}
+    >
+      {hasIcons && <span className="flex w-4 justify-center opacity-80 group-hover:opacity-100">{item.icon && <item.icon size={15} strokeWidth={1.9} />}</span>}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.sub && <ChevronRight size={14} className="opacity-70" />}
+    </button>
+  );
+}
 
 export function ContextMenuLayer() {
   const menu = useMenu((s) => s.menu);
@@ -62,19 +81,19 @@ export function ContextMenuLayer() {
           {menu.items.map((item, i) =>
             item === "sep" ? (
               <div key={i} className="mx-2.5 my-[5px] h-px bg-white/[0.12]" />
+            ) : item.sub ? (
+              <div key={i} className="group/sub relative">
+                <Row item={item} hasIcons={hasIcons} onPick={() => {}} />
+                <div
+                  className={`glass-menu absolute top-[-6px] hidden w-[208px] rounded-[18px] p-1.5 group-hover/sub:block ${flipX ? "right-[calc(100%-4px)]" : "left-[calc(100%-4px)]"}`}
+                >
+                  {item.sub.map((s, j) => (
+                    <Row key={j} item={s} hasIcons onPick={hide} />
+                  ))}
+                </div>
+              </div>
             ) : (
-              <button
-                key={i}
-                disabled={item.disabled}
-                onClick={() => {
-                  hide();
-                  item.onClick();
-                }}
-                className={`group flex h-8 w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left font-medium transition-colors duration-75 hover:bg-accent/85 hover:text-white hover:shadow-[inset_0_1px_0_rgb(255_255_255/.25)] disabled:opacity-40 disabled:hover:bg-transparent ${item.danger ? "text-[#ff8f8f] hover:bg-bad/85" : "text-ink/95"}`}
-              >
-                {hasIcons && <span className="flex w-4 justify-center opacity-80 group-hover:opacity-100">{item.icon && <item.icon size={15} strokeWidth={1.9} />}</span>}
-                {item.label}
-              </button>
+              <Row key={i} item={item} hasIcons={hasIcons} onPick={hide} />
             ),
           )}
         </motion.div>
