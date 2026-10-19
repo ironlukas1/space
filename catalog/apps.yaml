@@ -94,7 +94,7 @@ apps:
   - id: whisparr
     name: Whisparr
     category: Downloads
-    description: Adult library manager
+    description: Library manager
     project: media_automation
     container: whisparr
     url: https://whisparr.example.com

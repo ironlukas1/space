@@ -32,7 +32,7 @@ const defaults: Prefs = {
   dock: ["files", "app:jellyfin", "app:immich", "app:homeassistant", "monitor", "terminal", "settings"],
   desktopWidgets: ["storage", "memory", "system"],
   shortcuts: [],
-  folders: [{ id: "adult", name: "Adult", keys: ["app:whisparr", "app:wanted"], locked: false }],
+  folders: [{ id: "private", name: "Private", keys: ["app:whisparr", "app:wanted"], locked: false }],
   positions: {},
   iconPack: "default",
   iconHue: 260,
