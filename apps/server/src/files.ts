@@ -188,7 +188,7 @@ files.get("/raw", async (c) => {
 files.get("/thumb", async (c) => {
   const { abs } = resolveIn(c.req.query("root")!, c.req.query("path") ?? "");
   if (!thumbKind(abs)) throw new FsError(400, "no thumbnail for this type");
-  const size = Math.min(640, Math.max(64, Number(c.req.query("size") ?? 320)));
+  const size = Math.min(640, Math.max(64, Number(c.req.query("size")) || 320));
   const out = await thumbnail(abs, size);
   if (!out) throw new FsError(404, "thumbnail failed");
   return new Response(Bun.file(out), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=604800" } });

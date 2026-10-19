@@ -16,8 +16,10 @@ export async function verifyPin(id: string, pin: string) {
   const recent = (fails.get(id) ?? []).filter((t) => Date.now() - t < 60_000);
   fails.set(id, recent);
   if (recent.length >= 5) throw new Error("too many wrong PINs, wait a minute");
+  const stamp = Date.now();
+  recent.push(stamp); // reserve before the await so parallel guesses count
   const ok = await Bun.password.verify(pin, hash);
-  if (!ok) recent.push(Date.now());
+  if (ok) fails.set(id, (fails.get(id) ?? []).filter((t) => t !== stamp));
   return ok;
 }
 

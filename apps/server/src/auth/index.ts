@@ -161,13 +161,13 @@ auth.post("/login", async (c) => {
   const ip = clientIp(c);
   const wait = lockedFor(ip);
   if (wait) return c.json({ error: `too many attempts, try again in ${Math.ceil(wait / 60_000)} min` }, 429);
+  recordFail(ip); // reserve the slot before the first await so a parallel burst can't all pass the lock check
   const { password, code } = await c.req.json<{ password: string; code: string }>();
   const acc = account();
   if (!acc) return c.json({ error: "not set up" }, 409);
   const passOk = await Bun.password.verify(password ?? "", acc.passwordHash);
   const counter = passOk ? await verifyTotp(acc.totpSecret, code ?? "", acc.lastCounter) : null;
   if (!passOk || counter === null) {
-    recordFail(ip);
     console.warn(`[space] failed login from ${ip}`);
     return c.json({ error: "wrong password or code" }, 401);
   }
