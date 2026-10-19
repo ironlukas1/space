@@ -55,6 +55,12 @@ function App() {
   );
 }
 
+addEventListener("vite:preloadError", () => {
+  if (sessionStorage.getItem("space:reloaded") === location.pathname) return;
+  sessionStorage.setItem("space:reloaded", location.pathname);
+  location.reload();
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
