@@ -20,7 +20,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { api } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -65,6 +65,7 @@ export default function Files({ props }: BuiltinProps) {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
+  const pillId = useId();
   const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("space:files-view") === "list" ? "list" : "grid"));
   const [sort, setSort] = useState<{ by: "name" | "size" | "mtime"; desc: boolean }>({ by: "name", desc: false });
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -445,7 +446,7 @@ export default function Files({ props }: BuiltinProps) {
                   >
                     {view === v && (
                       <motion.span
-                        layoutId="files-view-pill"
+                        layoutId={pillId}
                         transition={{ type: "spring", stiffness: 500, damping: 34 }}
                         className="absolute inset-0 rounded-full bg-accent/80 shadow-[inset_0_1px_0_rgb(255_255_255/.3)]"
                       />
@@ -465,7 +466,10 @@ export default function Files({ props }: BuiltinProps) {
             </>
           )}
           {loc.trash && trash.length > 0 && (
-            <Button variant="danger" onClick={() => act(() => api.post("/files/trash/empty", { root: loc.root }), "Trash emptied")}>
+            <Button
+              variant="danger"
+              onClick={() => confirm(`Permanently delete ${trash.length} item${trash.length > 1 ? "s" : ""}? This can't be undone.`) && act(() => api.post("/files/trash/empty", { root: loc.root }), "Trash emptied")}
+            >
               Empty Trash
             </Button>
           )}
@@ -678,7 +682,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (v: string)
         if (e.key === "Enter") finish(e.currentTarget.value.trim());
         if (e.key === "Escape") finish(initial);
       }}
-      className="w-full rounded bg-black/50 px-1 text-center text-[12px] outline-2 outline-accent"
+      className="w-full min-w-0 rounded bg-black/50 px-1 text-[12px] outline-2 outline-accent [.grid_&]:text-center"
     />
   );
 }
@@ -708,7 +712,7 @@ function TrashView({ items, root, act }: { items: TrashItem[]; root: string; act
               <Button variant="ghost" onClick={() => act(() => api.post("/files/trash/restore", { root, ids: [t.id] }), `Restored “${t.name}”`)}>
                 Restore
               </Button>
-              <Button variant="ghost" className="text-bad" onClick={() => act(() => api.post("/files/trash/empty", { root, ids: [t.id] }))}>
+              <Button variant="ghost" className="text-bad" onClick={() => confirm(`Permanently delete “${t.name}”?`) && act(() => api.post("/files/trash/empty", { root, ids: [t.id] }))}>
                 Delete
               </Button>
             </td>
