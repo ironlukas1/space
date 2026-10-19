@@ -21,6 +21,7 @@ export type Prefs = {
   positions: Record<string, { x: number; y: number }>;
   iconPack: string;
   iconHue: number;
+  weather: { name: string; lat: number; lon: number };
 };
 
 const defaults: Prefs = {
@@ -36,6 +37,7 @@ const defaults: Prefs = {
   positions: {},
   iconPack: "default",
   iconHue: 260,
+  weather: { name: "Bratislava", lat: 48.1486, lon: 17.1077 },
 };
 
 const LOCAL = "space:prefs";

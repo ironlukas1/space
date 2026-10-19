@@ -134,8 +134,43 @@ function DesktopPage() {
       <Row label="Arrange widgets" hint="Drag widgets into a new order right on the desktop, or remove them.">
         <Button onClick={() => window.dispatchEvent(new Event("space:arrange-widgets"))}>Arrange</Button>
       </Row>
+      <WeatherRow />
       <p className="mt-3 text-[12px] text-ink-faint">Dock apps: right-click an app and choose Keep in Dock or Remove from Dock.</p>
     </Section>
+  );
+}
+
+function WeatherRow() {
+  const place = usePrefs((p) => p.weather);
+  const set = usePrefs((p) => p.set);
+  const toast = useNotify((s) => s.toast);
+  const [q, setQ] = useState("");
+  const find = async () => {
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=1`).then((x) => x.json());
+      const hit = r.results?.[0];
+      if (!hit) return toast({ title: `No place called “${q.trim()}”`, level: "info" });
+      set({ weather: { name: hit.name, lat: hit.latitude, lon: hit.longitude } });
+      setQ("");
+    } catch (e) {
+      toast({ title: "Couldn't look that up", body: (e as Error).message, level: "error" });
+    }
+  };
+  return (
+    <Row label="Weather location" hint={`Showing ${place.name}. Type a city to change it.`}>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (q.trim()) find();
+        }}
+      >
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="City" className="h-8 w-[140px] rounded-lg bg-white/[0.08] px-3 text-[13px] outline-none focus:ring-2 focus:ring-accent/60" />
+        <Button type="submit" disabled={!q.trim()}>
+          Set
+        </Button>
+      </form>
+    </Row>
   );
 }
 

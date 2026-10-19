@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Download, Save, X } from "lucide-react";
 import { motion } from "motion/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useNotify } from "../../lib/notify";
 import { Button } from "../ui";
@@ -27,11 +27,16 @@ export function Preview({
   const kind = kindOf(entry);
   const browsable = siblings.filter((s) => ["image", "video", "audio", "pdf"].includes(kindOf(s)));
   const idx = browsable.findIndex((s) => s.name === entry.name);
+  const dirty = useRef(false);
+  const close = () => {
+    if (dirty.current && !confirm("Discard your unsaved changes to this file?")) return;
+    onClose();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "TEXTAREA") return;
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close();
       if (e.key === "ArrowRight" && idx >= 0 && browsable[idx + 1]) onNavigate(browsable[idx + 1]);
       if (e.key === "ArrowLeft" && idx > 0) onNavigate(browsable[idx - 1]);
     };
@@ -57,7 +62,7 @@ export function Preview({
           <Button variant="ghost" onClick={() => window.open(rawUrl(root, path, true), "_self")}>
             <Download size={14} />
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             <X size={15} />
           </Button>
         </div>
@@ -76,7 +81,7 @@ export function Preview({
             <PdfView url={rawUrl(root, path)} />
           </Suspense>
         )}
-        {kind === "text" && <TextEditor root={root} path={path} />}
+        {kind === "text" && <TextEditor root={root} path={path} onDirty={(d) => (dirty.current = d)} />}
         {!["image", "video", "audio", "pdf", "text"].includes(kind) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-ink-dim">
             <KindIcon kind={kind} size={96} />
@@ -101,9 +106,13 @@ export function Preview({
   );
 }
 
-function TextEditor({ root, path }: { root: string; path: string }) {
+function TextEditor({ root, path, onDirty }: { root: string; path: string; onDirty: (dirty: boolean) => void }) {
   const [text, setText] = useState<string | null>(null);
   const [orig, setOrig] = useState("");
+  useEffect(() => {
+    onDirty(text !== null && text !== orig);
+    return () => onDirty(false);
+  }, [text, orig]);
   const [mtime, setMtime] = useState<number | undefined>();
   const [error, setError] = useState<string | null>(null);
   const toast = useNotify((s) => s.toast);

@@ -85,6 +85,7 @@ function AppFrame({ href, desc }: { href: string; desc: AppDesc }) {
     return () => clearTimeout(t);
   }, []);
   const down = desc.app && desc.app.state !== "running" && desc.app.state !== "partial";
+  const external = !!desc.shortcut; // a site the user added: no top navigation, no clipboard
   return (
     <div className="absolute inset-0 bg-[#0b0d16]">
       <iframe
@@ -93,7 +94,8 @@ function AppFrame({ href, desc }: { href: string; desc: AppDesc }) {
         onLoad={() => setLoaded(true)}
         className="h-full w-full border-0"
         style={{ opacity: loaded ? 1 : 0, transition: "opacity .35s" }}
-        allow="fullscreen; clipboard-read; clipboard-write; autoplay; encrypted-media; picture-in-picture; web-share"
+        allow={external ? "fullscreen; autoplay; picture-in-picture" : "fullscreen; clipboard-read; clipboard-write; autoplay; encrypted-media; picture-in-picture; web-share"}
+        sandbox={external ? "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" : undefined}
         referrerPolicy="same-origin"
       />
       <AnimatePresence>

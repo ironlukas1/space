@@ -115,6 +115,7 @@ type Session struct {
 	kbps       int
 	rateKbps   int
 	rateAt     time.Time
+	exiting    sync.Once
 }
 
 func (s *Session) adapt(bps int) {
@@ -219,7 +220,12 @@ func snap(db *DBusSource) int {
 	return 1
 }
 
+// shutdown is called from several goroutines (stdin EOF, signal, console end); the first one exits the process and the rest wait.
 func (s *Session) shutdown(code int) {
+	s.exiting.Do(func() { s.doShutdown(code) })
+}
+
+func (s *Session) doShutdown(code int) {
 	if s.enc != nil {
 		s.enc.Stop()
 	}

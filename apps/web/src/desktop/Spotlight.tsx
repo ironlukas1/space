@@ -85,6 +85,7 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
     fn();
   };
   const act = (id: string, name: string, action: "restart" | "stop" | "start") =>
+    (action !== "stop" || confirm(`Stop ${name}?`)) &&
     run(() => {
       toast({ title: `${VERB[action]} ${name}…`, level: "info" });
       api

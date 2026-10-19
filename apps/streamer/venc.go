@@ -26,6 +26,7 @@ type HWEncoder struct {
 	key     atomic.Bool
 	wake    chan struct{}
 	done    chan struct{}
+	closing sync.Once
 	t0      time.Time
 }
 
@@ -135,7 +136,7 @@ func (h *HWEncoder) SetRate(kbps, fps int) {
 }
 
 func (h *HWEncoder) Close() {
-	close(h.done)
+	h.closing.Do(func() { close(h.done) })
 	h.graphMu.Lock()
 	h.encMu.Lock()
 	defer h.graphMu.Unlock()

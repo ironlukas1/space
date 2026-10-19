@@ -240,10 +240,16 @@ function MachinePill({ host }: { host: string }) {
   );
 }
 
+const useHostIds = create<{ ids: string[] }>(() => ({ ids: ["max"] }));
+
 function MachinesBody() {
+  const ids = useHostIds((s) => s.ids);
+  useEffect(() => {
+    api.get<{ id: string }[]>("/system/hosts").then((h) => useHostIds.setState({ ids: h.map((x) => x.id).slice(0, 3) })).catch(() => {});
+  }, []);
   return (
     <div className="flex h-full gap-2.5">
-      {["max", "p620", "dell"].map((h) => (
+      {ids.map((h) => (
         <MachinePill key={h} host={h} />
       ))}
     </div>
@@ -273,7 +279,7 @@ function ClockBody() {
   );
 }
 
-type Weather = { temp: number; code: number; day: boolean; hi: number; lo: number; wind: number; ts: number };
+type Weather = { temp: number; code: number; day: boolean; hi: number; lo: number; wind: number; ts: number; at: string };
 const useWeather = create<{ w: Weather | null }>(() => ({ w: null }));
 
 function weatherIcon(code: number, day: boolean): [LucideIcon, string] {
@@ -289,10 +295,12 @@ function weatherIcon(code: number, day: boolean): [LucideIcon, string] {
 
 function WeatherBody() {
   const w = useWeather((s) => s.w);
+  const place = usePrefs((p) => p.weather);
+  const at = `${place.lat},${place.lon}`;
   useEffect(() => {
-    if (w && Date.now() - w.ts < 600_000) return;
+    if (w && w.at === at && Date.now() - w.ts < 600_000) return;
     fetch(
-      "https://api.open-meteo.com/v1/forecast?latitude=48.1486&longitude=17.1077&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
     )
       .then((r) => r.json())
       .then((d) =>
@@ -305,15 +313,16 @@ function WeatherBody() {
             lo: d.daily.temperature_2m_min[0],
             wind: d.current.wind_speed_10m,
             ts: Date.now(),
+            at,
           },
         }),
       )
       .catch(() => {});
-  }, []);
+  }, [at]);
   const [Icon, label] = w ? weatherIcon(w.code, w.day) : [Cloud, "…"];
   return (
     <div className="flex h-full flex-col">
-      <div className="text-[13px] text-ink-dim">Bratislava</div>
+      <div className="text-[13px] text-ink-dim">{place.name}</div>
       <div className="mt-1 flex items-center gap-3">
         <span className="text-[34px] leading-none font-semibold tabular-nums">{w ? `${Math.round(w.temp)}°` : "–"}</span>
         <Icon size={30} className="text-ink/90" />

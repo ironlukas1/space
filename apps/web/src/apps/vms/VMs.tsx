@@ -344,6 +344,7 @@ function Configure({ os, variant, host, onDone }: { os: CatalogOs; variant: Cata
   const maxMem = Math.max(2, Math.min(48, Math.floor((host?.memory ?? 64 * 1024 ** 3) / 1024 ** 3) - 8));
   const isos = host?.isos ?? [];
   const usesIso = !variant.cloud && os.id !== "haos";
+  const needsIso = os.id === "custom" || (usesIso && !!variant.error);
 
   const create = async () => {
     setBusy(true);
@@ -427,13 +428,18 @@ function Configure({ os, variant, host, onDone }: { os: CatalogOs; variant: Cata
         {usesIso && (
           <label className="mb-5 block">
             <span className="mb-1.5 block text-[12px] text-ink-dim">Installer</span>
+            {variant.error && (
+              <span className="mb-2 block rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn">
+                The automatic download isn't available right now ({variant.error}). Put the installer in Files › VM Storage › isos and pick it here.
+              </span>
+            )}
             <select
               value={form.iso}
               onChange={(e) => setForm({ ...form, iso: e.target.value })}
               className="h-10 w-full rounded-xl bg-white/[0.07] px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-accent/60"
             >
               <option value="" className="bg-[#1a1d2b]">
-                {os.id === "custom" ? "Choose an ISO…" : `Download ${variant.version ?? `the latest ${os.name}`} automatically`}
+                {needsIso ? "Choose an ISO…" : `Download ${variant.version ?? `the latest ${os.name}`} automatically`}
               </option>
               {isos.map((i) => (
                 <option key={i.name} value={i.name} className="bg-[#1a1d2b]">
@@ -496,7 +502,7 @@ function Configure({ os, variant, host, onDone }: { os: CatalogOs; variant: Cata
           <Button
             variant="primary"
             className="h-10 rounded-full px-6 text-[14px]"
-            disabled={busy || !form.name || (os.id === "custom" && !form.iso)}
+            disabled={busy || !form.name || (needsIso && !form.iso)}
             onClick={create}
           >
             Create {form.name}
