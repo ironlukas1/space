@@ -32,6 +32,7 @@ import { vncSocket } from "./vnc";
 import { streamSocket } from "./stream";
 import { kumaStatus, syncKuma } from "./kuma";
 import { appsInfo } from "./appinfo";
+import { refreshStore, storeView } from "./store";
 import {
   clearNotifications,
   expectStop,
@@ -246,6 +247,12 @@ api.post("/apps/:id/update", async (c) => {
   } catch (e) {
     return fail(c, e);
   }
+});
+
+api.get("/store", (c) => c.json(storeView()));
+api.post("/store/refresh", (c) => {
+  refreshStore().catch(() => {});
+  return c.json({ ok: true });
 });
 
 api.get("/updates", async (c) => c.json(await checkAll(c.req.query("refresh") === "1")));
