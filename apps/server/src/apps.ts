@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import YAML from "yaml";
 import { config } from "./config";
+import { installedApps } from "./store";
 import { containerName, listContainers, type ContainerSummary } from "./docker";
 
 export type CatalogApp = {
@@ -36,7 +37,19 @@ export function catalog(): CatalogApp[] {
     const doc = YAML.parse(readFileSync(config.catalog, "utf8")) as { apps: CatalogApp[] };
     cached = { mtime, apps: doc.apps };
   }
-  return cached.apps;
+  const store = installedApps().map(
+    (i): CatalogApp => ({
+      id: i.id,
+      name: i.name,
+      category: i.category,
+      description: i.tagline,
+      project: `store-${i.id}`,
+      container: i.container,
+      private: { port: i.port },
+      icon: i.icon,
+    }),
+  );
+  return [...cached.apps, ...store];
 }
 
 export function privateHost(id: string) {

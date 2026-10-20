@@ -32,7 +32,8 @@ import { vncSocket } from "./vnc";
 import { streamSocket } from "./stream";
 import { kumaStatus, syncKuma } from "./kuma";
 import { appsInfo } from "./appinfo";
-import { refreshStore, storeView } from "./store";
+import { findStoreApp, refreshStore, storeView } from "./store";
+import { install, listJobs, preview, uninstall } from "./store-install";
 import {
   clearNotifications,
   expectStop,
@@ -250,6 +251,33 @@ api.post("/apps/:id/update", async (c) => {
 });
 
 api.get("/store", (c) => c.json(storeView()));
+api.get("/store/preview", async (c) => {
+  try {
+    return c.json(await preview(c.req.query("key") ?? ""));
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 400);
+  }
+});
+api.get("/store/jobs", (c) => c.json(listJobs()));
+api.post("/store/install", async (c) => {
+  const { key } = await c.req.json<{ key?: string }>();
+  if (typeof key !== "string" || !findStoreApp(key)) return c.json({ error: "unknown app" }, 400);
+  try {
+    return c.json(install(key));
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 400);
+  }
+});
+api.post("/store/uninstall", async (c) => {
+  const { id, purge } = await c.req.json<{ id?: string; purge?: boolean }>();
+  if (typeof id !== "string") return c.json({ error: "bad id" }, 400);
+  try {
+    await uninstall(id, purge === true);
+    return c.json({ ok: true });
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 400);
+  }
+});
 api.post("/store/refresh", (c) => {
   refreshStore().catch(() => {});
   return c.json({ ok: true });

@@ -44,17 +44,21 @@ async function text(url: string): Promise<string | null> {
   return res.text();
 }
 
-async function tree(src: StoreSource): Promise<string[]> {
+export type TreeEntry = { path: string; mode: string; type: string; size?: number };
+
+export async function treeEntries(src: StoreSource): Promise<TreeEntry[]> {
   const { repo, branch } = SOURCES[src];
   const res = await fetch(`https://api.github.com/repos/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { accept: "application/vnd.github+json", "user-agent": "space" },
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`github tree ${repo}: ${res.status}`);
-  const body = (await res.json()) as { tree: { path: string }[]; truncated?: boolean };
+  const body = (await res.json()) as { tree: TreeEntry[]; truncated?: boolean };
   if (body.truncated) throw new Error(`github tree ${repo} truncated`);
-  return body.tree.map((t) => t.path);
+  return body.tree;
 }
+
+const tree = async (src: StoreSource) => (await treeEntries(src)).map((t) => t.path);
 
 async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -174,10 +178,29 @@ export function refreshStore(): Promise<Index> {
     }));
 }
 
+export type Installed = {
+  id: string;
+  key: string;
+  source: StoreSource;
+  name: string;
+  category: string;
+  tagline: string;
+  icon: string;
+  port: number;
+  container: string;
+  dir: string;
+  at: number;
+};
+
+const INSTALLED = "store:installed";
+
+export const installedApps = () => kvGet<Installed[]>(INSTALLED) ?? [];
+export const saveInstalled = (list: Installed[]) => kvSet(INSTALLED, list);
+
 export function storeView() {
   const index = kvGet<Index>(KV);
   if (!index || Date.now() - index.at > DAY) refreshStore().catch((e) => console.error("[space] store sync:", e));
-  return { apps: index?.apps ?? [], at: index?.at ?? 0, refreshing: !!refreshing, error: lastError };
+  return { apps: index?.apps ?? [], installed: installedApps().map((i) => i.key), at: index?.at ?? 0, refreshing: !!refreshing, error: lastError };
 }
 
 export function findStoreApp(key: string): StoreApp | undefined {

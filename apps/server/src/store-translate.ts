@@ -145,7 +145,7 @@ export function translateCasa(composeText: string, ctx: Ctx): Translated {
     delete svc.network_mode;
     svc.volumes = (svc.volumes ?? []).map((v: any) => {
       const rewrite = (src: string) => {
-        if (/^\/DATA\/AppData\/\$\{?AppID\}?(\/|$)/.test(src)) return src.replace(/^\/DATA\/AppData\/\$\{?AppID\}?/, `${ctx.dir}/data`);
+        if (/^\/DATA\/AppData\/[^/]+(\/|$)/.test(src)) return src.replace(/^\/DATA\/AppData\/[^/]+/, `${ctx.dir}/data`);
         if (src.startsWith("/DATA/")) {
           mapped.add(src);
           return src.replace(/^\/DATA/, ctx.shared);
