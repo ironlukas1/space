@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { lazy, useMemo, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, useMemo, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { usePrefs, type Folder, type Shortcut } from "../lib/prefs";
 import { api, type AppView } from "../lib/api";
@@ -26,11 +26,12 @@ export type AppDesc = {
 };
 
 export function CatalogIcon({ slug, name }: { slug: string; name: string }) {
-  const src = (manifest as Record<string, string>)[slug];
+  const [broken, setBroken] = useState(false);
+  const src = /^https:\/\//.test(slug) ? slug : (manifest as Record<string, string>)[slug];
   return (
     <div className="flex h-full w-full items-center justify-center p-[7%] [container-type:size]">
-      {src ? (
-        <img src={src} alt="" className="h-full w-full object-contain" draggable={false} />
+      {src && !broken ? (
+        <img src={src} alt="" className="h-full w-full object-contain" draggable={false} onError={() => setBroken(true)} />
       ) : (
         <span className="flex h-full w-full items-center justify-center rounded-[22%] bg-white/15 text-[50cqmin] font-bold text-white">{name[0]}</span>
       )}
@@ -39,6 +40,15 @@ export function CatalogIcon({ slug, name }: { slug: string; name: string }) {
 }
 
 export const BUILTINS: AppDesc[] = [
+  {
+    key: "store",
+    name: "App Store",
+    category: "space",
+    icon: <BuiltinIcon app="store" />,
+    kind: "builtin",
+    size: { w: 1040, h: 680 },
+    Component: lazy(() => import("./store/Store")),
+  },
   {
     key: "files",
     name: "Files",

@@ -251,6 +251,10 @@ api.post("/apps/:id/update", async (c) => {
 });
 
 api.get("/store", (c) => c.json(storeView()));
+api.get("/store/app", (c) => {
+  const app = findStoreApp(c.req.query("key") ?? "");
+  return app ? c.json(app) : c.json({ error: "unknown app" }, 404);
+});
 api.get("/store/preview", async (c) => {
   try {
     return c.json(await preview(c.req.query("key") ?? ""));

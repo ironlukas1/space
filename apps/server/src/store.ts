@@ -74,7 +74,7 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
   return out;
 }
 
-const title = (s: string) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "Other");
+const title = (s: string) => (s.toLowerCase() === "ai" ? "AI" : s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "Other");
 
 const first = (v: unknown): string => {
   if (typeof v === "string") return v;
@@ -200,7 +200,8 @@ export const saveInstalled = (list: Installed[]) => kvSet(INSTALLED, list);
 export function storeView() {
   const index = kvGet<Index>(KV);
   if (!index || Date.now() - index.at > DAY) refreshStore().catch((e) => console.error("[space] store sync:", e));
-  return { apps: index?.apps ?? [], installed: installedApps().map((i) => i.key), at: index?.at ?? 0, refreshing: !!refreshing, error: lastError };
+  const slim = (index?.apps ?? []).map((a) => ({ ...a, description: a.description.slice(0, 200), gallery: [] }));
+  return { apps: slim, installed: installedApps().map((i) => i.key), at: index?.at ?? 0, refreshing: !!refreshing, error: lastError };
 }
 
 export function findStoreApp(key: string): StoreApp | undefined {
