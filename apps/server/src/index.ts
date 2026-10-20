@@ -33,7 +33,8 @@ import { streamSocket } from "./stream";
 import { kumaStatus, syncKuma } from "./kuma";
 import { appsInfo } from "./appinfo";
 import { findStoreApp, refreshStore, storeView } from "./store";
-import { install, listJobs, preview, uninstall } from "./store-install";
+import { install, installCustom, listJobs, preview, uninstall } from "./store-install";
+import { hubSearch, hubTags } from "./hub";
 import {
   clearNotifications,
   expectStop,
@@ -268,6 +269,22 @@ api.post("/store/install", async (c) => {
   if (typeof key !== "string" || !findStoreApp(key)) return c.json({ error: "unknown app" }, 400);
   try {
     return c.json(install(key));
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 400);
+  }
+});
+api.get("/store/hub/search", async (c) => {
+  try {
+    return c.json(await hubSearch(c.req.query("q") ?? ""));
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 502);
+  }
+});
+api.get("/store/hub/tags", async (c) => c.json(await hubTags(c.req.query("image") ?? "").catch(() => [])));
+api.post("/store/custom/install", async (c) => {
+  const body = await c.req.json();
+  try {
+    return c.json(installCustom(body));
   } catch (e) {
     return c.json({ error: (e as Error).message }, 400);
   }

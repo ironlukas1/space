@@ -1,7 +1,7 @@
 import YAML from "yaml";
 import { kvGet, kvSet } from "./db";
 
-export type StoreSource = "umbrel" | "casaos";
+export type StoreSource = "umbrel" | "casaos" | "custom";
 
 export type StoreApp = {
   key: string;
@@ -23,10 +23,10 @@ export type StoreApp = {
 
 type Index = { apps: StoreApp[]; at: number };
 
-const SOURCES = {
+const SOURCES: Record<"umbrel" | "casaos", { repo: string; branch: string }> = {
   umbrel: { repo: "getumbrel/umbrel-apps", branch: "master" },
   casaos: { repo: "IceWhaleTech/CasaOS-AppStore", branch: "main" },
-} as const;
+};
 
 const KV = "store:index";
 const DAY = 24 * 3600_000;
@@ -34,7 +34,7 @@ const DAY = 24 * 3600_000;
 let refreshing: Promise<Index> | null = null;
 let lastError: string | null = null;
 
-const raw = (src: StoreSource, path: string) =>
+const raw = (src: keyof typeof SOURCES, path: string) =>
   `https://raw.githubusercontent.com/${SOURCES[src].repo}/${SOURCES[src].branch}/${path}`;
 
 async function text(url: string): Promise<string | null> {
@@ -46,7 +46,7 @@ async function text(url: string): Promise<string | null> {
 
 export type TreeEntry = { path: string; mode: string; type: string; size?: number };
 
-export async function treeEntries(src: StoreSource): Promise<TreeEntry[]> {
+export async function treeEntries(src: keyof typeof SOURCES): Promise<TreeEntry[]> {
   const { repo, branch } = SOURCES[src];
   const res = await fetch(`https://api.github.com/repos/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { accept: "application/vnd.github+json", "user-agent": "space" },
@@ -58,7 +58,7 @@ export async function treeEntries(src: StoreSource): Promise<TreeEntry[]> {
   return body.tree;
 }
 
-const tree = async (src: StoreSource) => (await treeEntries(src)).map((t) => t.path);
+const tree = async (src: keyof typeof SOURCES) => (await treeEntries(src)).map((t) => t.path);
 
 async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -197,13 +197,32 @@ const INSTALLED = "store:installed";
 export const installedApps = () => kvGet<Installed[]>(INSTALLED) ?? [];
 export const saveInstalled = (list: Installed[]) => kvSet(INSTALLED, list);
 
+export const customApp = (i: Installed): StoreApp => ({
+  key: i.key,
+  source: "custom",
+  id: i.id,
+  name: i.name,
+  tagline: i.tagline,
+  description: "",
+  category: "Custom",
+  version: "",
+  icon: i.icon,
+  gallery: [],
+  port: i.port,
+  website: null,
+  developer: null,
+  supported: true,
+  reason: null,
+});
+
 export function storeView() {
   const index = kvGet<Index>(KV);
   if (!index || Date.now() - index.at > DAY) refreshStore().catch((e) => console.error("[space] store sync:", e));
-  const slim = (index?.apps ?? []).map((a) => ({ ...a, description: a.description.slice(0, 200), gallery: [] }));
+  const custom = installedApps().filter((i) => i.source === "custom").map(customApp);
+  const slim = [...(index?.apps ?? []), ...custom].map((a) => ({ ...a, description: a.description.slice(0, 200), gallery: [] }));
   return { apps: slim, installed: installedApps().map((i) => i.key), at: index?.at ?? 0, refreshing: !!refreshing, error: lastError };
 }
 
 export function findStoreApp(key: string): StoreApp | undefined {
-  return kvGet<Index>(KV)?.apps.find((a) => a.key === key);
+  return kvGet<Index>(KV)?.apps.find((a) => a.key === key) ?? installedApps().filter((i) => i.source === "custom").map(customApp).find((a) => a.key === key);
 }

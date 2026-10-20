@@ -174,3 +174,56 @@ export function translateCasa(composeText: string, ctx: Ctx): Translated {
     notes,
   };
 }
+
+export type CustomRequest = {
+  name: string;
+  image: string;
+  port: number;
+  env?: { key: string; value: string }[];
+  volumes?: string[];
+};
+
+const IMAGE = /^[a-z0-9][a-z0-9._:/@-]*$/i;
+
+export const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+
+export function translateCustom(req: CustomRequest, ctx: Pick<Ctx, "id" | "dir">): Translated {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(ctx.id)) throw new Error("Pick a name with letters or numbers");
+  if (typeof req.image !== "string" || !IMAGE.test(req.image) || req.image.length > 200) throw new Error("That doesn't look like an image name");
+  if (!Number.isInteger(req.port) || req.port < 1 || req.port > 65535) throw new Error("Port must be 1-65535");
+  const environment: Record<string, string> = {};
+  for (const { key, value } of req.env ?? []) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`Bad variable name "${key}"`);
+    environment[key] = String(value).replace(/\$/g, "$$$$");
+  }
+  const volumes: string[] = [];
+  const seen = new Set<string>();
+  for (const [i, path] of (req.volumes ?? []).entries()) {
+    if (!/^\/[A-Za-z0-9_./-]*$/.test(path) || path.split("/").includes("..") || path === "/") throw new Error(`Bad volume path "${path}"`);
+    if (seen.has(path)) throw new Error(`Volume ${path} listed twice`);
+    seen.add(path);
+    volumes.push(`${ctx.dir}/data/vol${i + 1}:${path}`);
+  }
+  const container = containerFor(ctx.id);
+  const svc: Record<string, unknown> = {
+    image: req.image,
+    container_name: container,
+    restart: "unless-stopped",
+    ...(Object.keys(environment).length ? { environment } : {}),
+    ...(volumes.length ? { volumes } : {}),
+    networks: { default: null, homelab: null },
+  };
+  return {
+    compose: YAML.stringify({ services: { app: svc }, networks: { homelab: { name: "homelab", external: true } } }),
+    env: {},
+    service: "app",
+    container,
+    port: req.port,
+    notes: [],
+  };
+}

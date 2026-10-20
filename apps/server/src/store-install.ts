@@ -3,8 +3,8 @@ import { dirname, join, resolve } from "node:path";
 import { findApp } from "./apps";
 import { compose, type Project } from "./compose";
 import { config } from "./config";
-import { findStoreApp, installedApps, saveInstalled, treeEntries, type StoreApp } from "./store";
-import { containerFor, translateCasa, translateUmbrel, type Translated } from "./store-translate";
+import { customApp, findStoreApp, installedApps, saveInstalled, treeEntries, type StoreApp } from "./store";
+import { containerFor, slug, translateCasa, translateCustom, translateUmbrel, type CustomRequest, type Translated } from "./store-translate";
 import { syncTraefik } from "./traefik";
 
 const RAW = { umbrel: "getumbrel/umbrel-apps/master", casaos: "IceWhaleTech/CasaOS-AppStore/main" } as const;
@@ -36,6 +36,7 @@ function safeRelative(rel: string) {
 }
 
 async function prepare(app: StoreApp): Promise<Prepared> {
+  if (app.source === "custom") throw new Error("Custom apps are installed from the Custom app form");
   if (!app.supported) throw new Error(app.reason ?? "Not supported");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(app.id)) throw new Error(`Unsupported app id "${app.id}"`);
   const dir = projectDir(app.id);
@@ -112,7 +113,7 @@ async function bindSources(project: Project): Promise<string[]> {
   return out;
 }
 
-async function run(app: StoreApp, job: Job) {
+async function run(app: StoreApp, job: Job, prep?: Prepared) {
   const log = (line: string) => {
     job.lines.push(line);
     if (job.lines.length > 300) job.lines.shift();
@@ -120,7 +121,7 @@ async function run(app: StoreApp, job: Job) {
   const dir = projectDir(app.id);
   checkFree(app);
   log("Fetching app files");
-  const { translated, files } = await prepare(app);
+  const { translated, files } = prep ?? (await prepare(app));
   log("Writing project");
   for (const f of files) write(join(dir, f.path), f.data);
   write(join(dir, "docker-compose.yml"), translated.compose);
@@ -170,6 +171,28 @@ export function install(key: string): Job {
   const job: Job = { key, state: "running", lines: [], error: null, at: Date.now() };
   jobs.set(key, job);
   run(app, job)
+    .then(() => {
+      job.state = "done";
+    })
+    .catch((e) => {
+      job.state = "error";
+      job.error = e instanceof Error ? e.message : String(e);
+    });
+  return job;
+}
+
+export function installCustom(req: CustomRequest): Job {
+  if (!req || typeof req !== "object") throw new Error("bad request");
+  const id = slug(String(req.name ?? ""));
+  const dir = projectDir(id || "x");
+  const translated = translateCustom(req, { id, dir });
+  const app = customApp({ id, key: `custom:${id}`, source: "custom", name: String(req.name).trim().slice(0, 60) || id, category: "Custom", tagline: req.image, icon: "", port: translated.port, container: translated.container, dir, at: Date.now() });
+  const running = jobs.get(app.key);
+  if (running?.state === "running") return running;
+  checkFree(app);
+  const job: Job = { key: app.key, state: "running", lines: [], error: null, at: Date.now() };
+  jobs.set(app.key, job);
+  run(app, job, { translated, files: [] })
     .then(() => {
       job.state = "done";
     })
