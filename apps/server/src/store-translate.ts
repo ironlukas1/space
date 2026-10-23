@@ -54,6 +54,16 @@ function attachToHomelab(compose: any, service: string, container: string) {
   compose.networks = { ...(compose.networks ?? {}), homelab: { name: "homelab", external: true } };
 }
 
+// Umbrel compose files reach sibling services as <app>_<service>_1; Compose names them <project>-<service>-1.
+function aliasUmbrelNames(compose: any, id: string) {
+  for (const [name, svc] of Object.entries<any>(compose.services)) {
+    if (svc.network_mode) continue;
+    const nets = Array.isArray(svc.networks) ? Object.fromEntries(svc.networks.map((n: string) => [n, null])) : (svc.networks ?? {});
+    const dflt = nets.default ?? {};
+    svc.networks = { ...nets, default: { ...dflt, aliases: [...new Set([...(dflt.aliases ?? []), `${id}_${name}_1`])] } };
+  }
+}
+
 function refuseHostAccess(compose: any, notes: string[]) {
   for (const [name, svc] of Object.entries<any>(compose.services)) {
     if (svc.privileged || svc.pid === "host" || svc.network_mode === "host" || svc.ipc === "host")
@@ -104,6 +114,7 @@ export function translateUmbrel(composeText: string, ctx: Ctx): Translated {
   const container = containerFor(ctx.id);
   refuseHostAccess(compose, notes);
   stripPorts(compose, notes);
+  aliasUmbrelNames(compose, ctx.id);
   attachToHomelab(compose, service, container);
   delete compose.version;
   return {

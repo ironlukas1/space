@@ -290,7 +290,7 @@ export function displayXml(xml: string, gl: string | null) {
     dev = `    <graphics type='dbus'>\n      <gl enable='yes' rendernode='${esc(gl)}'/>\n      <audio id='1'/>\n    </graphics>\n    <audio id='1' type='dbus'/>\n`;
     if (!/<sound\b/.test(x)) dev += "    <sound model='ich9'>\n      <audio id='1'/>\n    </sound>\n";
   } else {
-    dev = "    <graphics type='vnc'>\n      <listen type='socket'/>\n    </graphics>\n    <audio id='1' type='none'/>\n";
+    dev = "    <graphics type='dbus'>\n      <audio id='1'/>\n    </graphics>\n    <audio id='1' type='dbus'/>\n";
   }
   if (modern && !x.includes("type='qemu-vdagent'"))
     dev += "    <channel type='qemu-vdagent'>\n      <source>\n        <clipboard copypaste='yes'/>\n        <mouse mode='client'/>\n      </source>\n      <target type='virtio' name='com.redhat.spice.0'/>\n    </channel>\n";

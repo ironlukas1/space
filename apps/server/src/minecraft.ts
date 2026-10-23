@@ -8,7 +8,7 @@ const dataDir = () => join(config.homelabDir, "minecraft/data");
 
 export async function rcon(command: string, timeoutMs = 6000): Promise<string> {
   try {
-    const out = (await execIn(CONTAINER, ["rcon-cli", command], AbortSignal.timeout(timeoutMs))).trim();
+    const out = (await execIn(CONTAINER, ["rcon-cli", command], AbortSignal.timeout(timeoutMs))).replace(/\x1b\[[0-9;]*m|\[0m/g, "").trim();
     if (/^Failed to /.test(out)) throw new Error("server isn't answering (the game thread may be stuck)");
     return out;
   } catch (e) {

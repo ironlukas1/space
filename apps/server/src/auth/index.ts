@@ -31,7 +31,7 @@ function ipv4ToInt(ip: string) {
 export const fromCloudflare = (ip: string) => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && CF_V4.some((r) => ((ipv4ToInt(ip) & r.mask) >>> 0) === r.net);
 
 export function clientIp(c: Context): string {
-  const xff = c.req.header("x-forwarded-for")?.split(",")[0].trim();
+  const xff = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
   if (config.trustCloudflare && xff && fromCloudflare(xff)) {
     const cf = c.req.header("cf-connecting-ip");
     if (cf) return cf;

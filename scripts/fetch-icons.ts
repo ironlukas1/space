@@ -8,7 +8,7 @@ mkdirSync(out, { recursive: true });
 const { apps } = YAML.parse(await Bun.file(join(root, "catalog/apps.yaml")).text()) as { apps: { icon: string }[] };
 const base = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons";
 
-const extra = ["ubuntu-linux", "debian-linux", "fedora", "windows-11", "linux", "qemu"];
+const extra = ["docker", "ubuntu-linux", "debian-linux", "fedora", "windows-11", "linux", "qemu"];
 
 for (const slug of [...new Set([...apps.map((a) => a.icon), ...extra])]) {
   if (existsSync(join(out, `${slug}.svg`)) || existsSync(join(out, `${slug}.png`))) continue;

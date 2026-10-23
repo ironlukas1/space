@@ -58,5 +58,6 @@
   "ollama": "/icons/ollama.svg",
   "forgejo": "/icons/forgejo.svg",
   "n8n": "/icons/n8n.svg",
-  "mailu": "/icons/mailu.png"
+  "mailu": "/icons/mailu.png",
+  "docker": "/icons/docker.svg"
 }

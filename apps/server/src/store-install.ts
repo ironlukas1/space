@@ -122,26 +122,28 @@ async function run(app: StoreApp, job: Job, prep?: Prepared) {
   checkFree(app);
   log("Fetching app files");
   const { translated, files } = prep ?? (await prepare(app));
-  log("Writing project");
-  for (const f of files) write(join(dir, f.path), f.data);
-  write(join(dir, "docker-compose.yml"), translated.compose);
-  write(join(dir, ".env"), Object.entries(translated.env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", 0o600);
-  mkdirSync(join(dir, "data"), { recursive: true });
   const project: Project = { name: `store-${app.id}`, dir, file: join(dir, "docker-compose.yml"), services: [translated.service], mainService: translated.service };
-  const roots = [resolve(dir), resolve(sharedDir())];
-  for (const src of await bindSources(project)) {
-    const abs = resolve(src);
-    if (roots.some((r) => abs === r || abs.startsWith(r + "/")) && !existsSync(abs)) mkdirSync(abs, { recursive: true });
-  }
-  chownTree(dir);
-  if (existsSync(sharedDir())) chownTree(sharedDir());
-  log("Starting containers");
-  const up = await compose(project, ["up", "-d", "--remove-orphans"], log);
-  if (up.code) {
+  try {
+    log("Writing project");
+    for (const f of files) write(join(dir, f.path), f.data);
+    write(join(dir, "docker-compose.yml"), translated.compose);
+    write(join(dir, ".env"), Object.entries(translated.env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", 0o600);
+    mkdirSync(join(dir, "data"), { recursive: true });
+    const roots = [resolve(dir), resolve(sharedDir())];
+    for (const src of await bindSources(project)) {
+      const abs = resolve(src);
+      if (roots.some((r) => abs === r || abs.startsWith(r + "/")) && !existsSync(abs)) mkdirSync(abs, { recursive: true });
+    }
+    chownTree(dir);
+    if (existsSync(sharedDir())) chownTree(sharedDir());
+    log("Starting containers");
+    const up = await compose(project, ["up", "-d", "--remove-orphans"], log);
+    if (up.code) throw new Error(up.out.trim().split("\n").slice(-3).join(" ").slice(0, 300) || "docker compose up failed");
+  } catch (e) {
     await compose(project, ["down"], () => {}).catch(() => {});
     mkdirSync(join(storeRoot(), ".failed"), { recursive: true });
-    renameSync(dir, join(storeRoot(), ".failed", `${app.id}-${Date.now()}`));
-    throw new Error(up.out.trim().split("\n").slice(-3).join(" ").slice(0, 300) || "docker compose up failed");
+    if (existsSync(dir)) renameSync(dir, join(storeRoot(), ".failed", `${app.id}-${Date.now()}`));
+    throw e;
   }
   saveInstalled([
     ...installedApps().filter((i) => i.id !== app.id),
@@ -207,7 +209,7 @@ export async function uninstall(id: string, purge: boolean) {
   const item = installedApps().find((i) => i.id === id);
   if (!item) throw new Error("not installed from the store");
   const project: Project = { name: `store-${id}`, dir: item.dir, file: join(item.dir, "docker-compose.yml"), services: [], mainService: null };
-  const down = await compose(project, ["down", "--remove-orphans"], () => {});
+  const down = existsSync(project.file) ? await compose(project, ["down", "--remove-orphans"], () => {}) : { code: 0, out: "" };
   if (down.code) throw new Error(down.out.trim().split("\n").pop() || "docker compose down failed");
   if (purge && existsSync(item.dir)) {
     mkdirSync(join(storeRoot(), ".removed"), { recursive: true });

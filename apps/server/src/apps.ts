@@ -49,7 +49,44 @@ export function catalog(): CatalogApp[] {
       icon: i.icon,
     }),
   );
-  return [...cached.apps, ...store];
+  const taken = new Set([...cached.apps, ...store].map((a) => a.id));
+  return [...cached.apps, ...store, ...discovered.filter((a) => !taken.has(a.id))];
+}
+
+// Containers no catalog entry claims become one app per compose project, refreshed on every appsView poll.
+let discovered: CatalogApp[] = [];
+
+function discover(containers: ContainerSummary[]): CatalogApp[] {
+  const claimed = new Set<string>();
+  for (const a of [...cached!.apps, ...installedApps().map((i) => ({ container: i.container, helpers: [] as string[] }))]) {
+    [a.container, ...(a.helpers ?? [])].forEach((n) => claimed.add(n));
+  }
+  const byProject = new Map<string, ContainerSummary[]>();
+  for (const c of containers) {
+    const project = c.Labels["com.docker.compose.project"];
+    if (!project || claimed.has(containerName(c))) continue;
+    byProject.set(project, [...(byProject.get(project) ?? []), c]);
+  }
+  const hostOf = (c: ContainerSummary) => {
+    const key = Object.keys(c.Labels).find((k) => /^traefik\.http\.routers\..+\.rule$/.test(k));
+    return key ? /Host\(`([^`]+)`\)/.exec(c.Labels[key])?.[1] : undefined;
+  };
+  return [...byProject].map(([project, cs]): CatalogApp => {
+    const main = cs.find(hostOf) ?? cs[0];
+    const host = hostOf(main);
+    return {
+      id: project,
+      name: project.replace(/[-_]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
+      category: "Other",
+      description: "Found on the host, not in the catalog yet",
+      project,
+      container: containerName(main),
+      helpers: cs.filter((c) => c !== main).map(containerName),
+      url: host ? `https://${host}` : undefined,
+      open: "tab",
+      icon: "docker",
+    };
+  });
 }
 
 export function privateHost(id: string) {
@@ -65,6 +102,8 @@ function appState(main: ContainerSummary | undefined, all: (ContainerSummary | u
 
 export async function appsView(): Promise<{ apps: AppView[]; others: AppView["containers"] }> {
   const containers = await listContainers();
+  catalog();
+  discovered = discover(containers);
   const byName = new Map(containers.map((c) => [containerName(c), c]));
   const claimed = new Set<string>();
   const apps = catalog().map((app): AppView => {

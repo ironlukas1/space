@@ -46,7 +46,18 @@ async function text(url: string): Promise<string | null> {
 
 export type TreeEntry = { path: string; mode: string; type: string; size?: number };
 
+// The unauthenticated GitHub API allows 60 requests an hour, so keep each tree for ten minutes.
+const trees = new Map<string, { at: number; entries: TreeEntry[] }>();
+
 export async function treeEntries(src: keyof typeof SOURCES): Promise<TreeEntry[]> {
+  const hit = trees.get(src);
+  if (hit && Date.now() - hit.at < 600_000) return hit.entries;
+  const entries = await fetchTree(src);
+  trees.set(src, { at: Date.now(), entries });
+  return entries;
+}
+
+async function fetchTree(src: keyof typeof SOURCES): Promise<TreeEntry[]> {
   const { repo, branch } = SOURCES[src];
   const res = await fetch(`https://api.github.com/repos/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { accept: "application/vnd.github+json", "user-agent": "space" },
