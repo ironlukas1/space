@@ -55,5 +55,8 @@
   "9front": "/icons/9front.svg",
   "cleanuparr": "/icons/cleanuparr.png",
   "recyclarr": "/icons/recyclarr.svg",
-  "ollama": "/icons/ollama.svg"
+  "ollama": "/icons/ollama.svg",
+  "forgejo": "/icons/forgejo.svg",
+  "n8n": "/icons/n8n.svg",
+  "mailu": "/icons/mailu.png"
 }

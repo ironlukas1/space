@@ -128,6 +128,37 @@ apps:
     open: tab
     icon: vaultwarden
 
+  - id: forgejo
+    name: Forgejo
+    category: Tools
+    description: Git hosting
+    project: forgejo
+    container: forgejo
+    url: https://git.example.com
+    open: tab
+    icon: forgejo
+
+  - id: n8n
+    name: n8n
+    category: Tools
+    description: Workflow automation
+    project: n8n
+    container: n8n
+    url: https://n8n.example.com
+    open: tab
+    icon: n8n
+
+  - id: mail
+    name: Mail server
+    category: Home
+    description: Postfix, Dovecot and Rspamd for example.com
+    project: mail
+    container: mailserver
+    helpers: [mail-web]
+    url: https://mail.example.com
+    open: tab
+    icon: mailu
+
   - id: searxng
     name: SearXNG
     category: Tools
@@ -272,6 +303,7 @@ apps:
     description: Better MC (NeoForge) server
     project: minecraft
     container: minecraft
+    helpers: [minecraft-autoheal]
     icon: minecraft
 
   - id: epicgames
@@ -289,6 +321,7 @@ apps:
     description: Static site
     project: menufy
     container: menufy
+    helpers: [menufy-api]
     url: https://menufy.example.com
     icon: nginx
 
