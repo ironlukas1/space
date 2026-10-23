@@ -1,4 +1,5 @@
-import { ArrowLeft, CheckCircle2, ChevronDown, ExternalLink, LayoutGrid, Plus, RefreshCw, Search, Tag, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, LayoutGrid, Plus, RefreshCw, Search, Tag, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useNotify } from "../../lib/notify";
@@ -201,6 +202,22 @@ function Detail({ app, installed, job, onBack, onChange }: { app: StoreApp; inst
   const [preview, setPreview] = useState<Preview | { error: string } | null>(null);
   const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (zoom === null) return;
+    const n = full.gallery.length;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setZoom(null);
+      else if (e.key === "ArrowRight") setZoom((z) => (z === null ? z : (z + 1) % n));
+      else if (e.key === "ArrowLeft") setZoom((z) => (z === null ? z : (z + n - 1) % n));
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [zoom, full.gallery.length]);
 
   useEffect(() => {
     api.get<StoreApp>(`/store/app?key=${encodeURIComponent(app.key)}`).then(setFull).catch(() => {});
@@ -286,11 +303,32 @@ function Detail({ app, installed, job, onBack, onChange }: { app: StoreApp; inst
 
       {full.gallery.length > 0 && (
         <div className="scroll-thin mt-5 flex gap-3 overflow-x-auto pb-2">
-          {full.gallery.map((g) => (
-            <img key={g} src={g} alt="" loading="lazy" className="h-44 shrink-0 rounded-lg bg-white/5 object-cover" draggable={false} />
+          {full.gallery.map((g, i) => (
+            <img key={g} src={g} alt="" loading="lazy" onClick={() => setZoom(i)} className="h-44 shrink-0 cursor-zoom-in rounded-lg bg-white/5 object-cover" draggable={false} />
           ))}
         </div>
       )}
+      {zoom !== null &&
+        full.gallery[zoom] &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-10 backdrop-blur-sm" onClick={() => setZoom(null)}>
+            <img src={full.gallery[zoom]} alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" onClick={(e) => e.stopPropagation()} draggable={false} />
+            {full.gallery.length > 1 && (
+              <>
+                <button className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={(e) => { e.stopPropagation(); setZoom((zoom + full.gallery.length - 1) % full.gallery.length); }}>
+                  <ChevronLeft size={22} />
+                </button>
+                <button className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={(e) => { e.stopPropagation(); setZoom((zoom + 1) % full.gallery.length); }}>
+                  <ChevronRight size={22} />
+                </button>
+              </>
+            )}
+            <button className="absolute right-4 top-4 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={() => setZoom(null)}>
+              <X size={20} />
+            </button>
+          </div>,
+          document.body,
+        )}
 
       <p className="mt-5 max-w-[70ch] text-[13px] leading-relaxed whitespace-pre-line text-ink-dim">{full.description}</p>
       {full.website && (
