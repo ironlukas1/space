@@ -30,6 +30,20 @@ type Preview = { compose: string; files: string[]; port: number; container: stri
 const SOURCE = { umbrel: "Umbrel", casaos: "CasaOS", custom: "Custom" } as const;
 const NOISE = /^\s*[0-9a-f]{12}\s|Pulling fs layer|Waiting|Downloading|Download complete|Extracting|Pull complete|Verifying/;
 
+const norm = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const rank = (a: StoreApp, installed: Set<string>) => (installed.has(a.key) ? -4 : 0) + (a.supported ? 0 : 2) + (a.source === "umbrel" ? 0 : 1);
+
+// Umbrel and CasaOS both ship many of the same apps; show each name once, preferring a supported Umbrel build.
+function dedupe(apps: StoreApp[], installed: Set<string>): StoreApp[] {
+  const best = new Map<string, StoreApp>();
+  for (const a of apps) {
+    const k = norm(a.name);
+    const cur = best.get(k);
+    if (!cur || rank(a, installed) < rank(cur, installed)) best.set(k, a);
+  }
+  return apps.filter((a) => best.get(norm(a.name)) === a);
+}
+
 function lastLine(job: Job) {
   const lines = job.lines.filter((l) => l.trim() && !NOISE.test(l));
   return (lines[lines.length - 1] ?? "Working…").trim();
@@ -77,7 +91,7 @@ export default function Store() {
 
   const base = useMemo(
     () =>
-      (list?.apps ?? []).filter(
+      dedupe(list?.apps ?? [], installed).filter(
         (a) =>
           (source === "all" || a.source === source) &&
           (unsupported || a.supported || installed.has(a.key)) &&
@@ -94,12 +108,17 @@ export default function Store() {
   const current = list?.apps.find((a) => a.key === open) ?? null;
 
   const pollJobs = () => api.get<Job[]>("/store/jobs").then(setJobs).catch(() => {});
-  if (custom) return <CustomForm jobs={jobs} onStarted={pollJobs} onBack={() => { setCustom(false); load(); refreshApps(); }} />;
+  const overlay = custom ? (
+    <CustomForm jobs={jobs} onStarted={pollJobs} onBack={() => { setCustom(false); load(); refreshApps(); }} />
+  ) : current ? (
+    <Detail app={current} installed={installed.has(current.key)} job={jobs.find((j) => j.key === current.key)} onBack={() => setOpen(null)} onChange={() => { load(); api.get<Job[]>("/store/jobs").then(setJobs).catch(() => {}); }} />
+  ) : null;
 
-  if (current) return <Detail app={current} installed={installed.has(current.key)} job={jobs.find((j) => j.key === current.key)} onBack={() => setOpen(null)} onChange={() => { load(); api.get<Job[]>("/store/jobs").then(setJobs).catch(() => {}); }} />;
-
+  // The list stays mounted (hidden) under a detail page so Back lands on the same scroll, search and category.
   return (
-    <div className="absolute inset-0 flex">
+    <>
+      {overlay}
+    <div className={`absolute inset-0 flex ${overlay ? "hidden" : ""}`}>
       <Sidebar
         value={category}
         onChange={setCategory}
@@ -170,6 +189,7 @@ export default function Store() {
         </div>
       </div>
     </div>
+    </>
   );
 }
 
