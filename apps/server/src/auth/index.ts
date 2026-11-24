@@ -15,14 +15,36 @@ const COOKIE = "space_session";
 
 // Cloudflare's published IPv4 ranges (cloudflare.com/ips-v4). Traefik replaces X-Forwarded-For with the TCP peer, so a
 // request that hit the origin directly can't pass as Cloudflare and spoof CF-Connecting-IP to dodge the login lockout.
-// shortcut: static list, refresh it if Cloudflare adds ranges (a stale list only degrades to per-edge-IP lockout).
-const CF_V4 = [
+// The static list is the fallback; the live one is fetched at startup and daily.
+const CF_FALLBACK = [
   "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
   "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
-].map((cidr) => {
-  const [ip, bits] = cidr.split("/");
-  return { net: ipv4ToInt(ip), mask: (~0 << (32 - Number(bits))) >>> 0 };
-});
+];
+const CIDR = /^(\d+\.\d+\.\d+\.\d+)\/(\d|[12]\d|3[0-2])$/;
+const toRanges = (list: string[]) =>
+  list.map((cidr) => {
+    const [ip, bits] = cidr.split("/");
+    return { net: ipv4ToInt(ip), mask: Number(bits) ? (~0 << (32 - Number(bits))) >>> 0 : 0 };
+  });
+let CF_V4 = toRanges(CF_FALLBACK);
+
+export function parseCfList(text: string): string[] | null {
+  const list = text.split(/\s+/).filter(Boolean);
+  return list.length >= 5 && list.every((l) => CIDR.test(l)) ? list : null;
+}
+
+async function refreshCf() {
+  try {
+    const res = await fetch("https://www.cloudflare.com/ips-v4", { signal: AbortSignal.timeout(10_000) });
+    const list = res.ok ? parseCfList(await res.text()) : null;
+    if (list) CF_V4 = toRanges(list);
+    else console.warn("cloudflare ips-v4: bad response, keeping the current list");
+  } catch (e) {
+    console.warn("cloudflare ips-v4 fetch failed, keeping the current list:", (e as Error).message);
+  }
+}
+refreshCf();
+setInterval(refreshCf, 24 * 3600_000);
 
 function ipv4ToInt(ip: string) {
   return ip.split(".").reduce((n, o) => ((n << 8) | Number(o)) >>> 0, 0);

@@ -130,12 +130,17 @@ async function run(app: StoreApp, job: Job, prep?: Prepared) {
     write(join(dir, ".env"), Object.entries(translated.env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", 0o600);
     mkdirSync(join(dir, "data"), { recursive: true });
     const roots = [resolve(dir), resolve(sharedDir())];
+    const created: string[] = [];
     for (const src of await bindSources(project)) {
       const abs = resolve(src);
-      if (roots.some((r) => abs === r || abs.startsWith(r + "/")) && !existsSync(abs)) mkdirSync(abs, { recursive: true });
+      if (roots.some((r) => abs === r || abs.startsWith(r + "/")) && !existsSync(abs)) {
+        const first = mkdirSync(abs, { recursive: true });
+        if (first) created.push(first);
+      }
     }
     chownTree(dir);
-    if (existsSync(sharedDir())) chownTree(sharedDir());
+    // Only dirs this install created: existing shared data keeps whatever owner its app gave it.
+    for (const p of created) if (!p.startsWith(resolve(dir) + "/")) chownTree(p);
     log("Starting containers");
     const up = await compose(project, ["up", "-d", "--remove-orphans"], log);
     if (up.code) throw new Error(up.out.trim().split("\n").slice(-3).join(" ").slice(0, 300) || "docker compose up failed");
