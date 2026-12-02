@@ -169,34 +169,6 @@ apps:
     url: https://search.example.com
     icon: searxng
 
-  - id: opengist
-    name: Opengist
-    category: Tools
-    description: Code snippets
-    project: opengist
-    container: opengist
-    url: https://gist.example.com
-    icon: opengist
-
-  - id: pingvin
-    name: Pingvin Share
-    category: Tools
-    description: File sharing
-    project: pingvin
-    container: pingvin-share-x
-    url: https://file.example.com
-    icon: pingvin-share
-
-  - id: privatebin
-    name: PrivateBin
-    category: Tools
-    description: Encrypted pastes
-    project: privatebin
-    container: privatebin
-    url: https://paste.example.com
-    open: tab
-    icon: privatebin
-
   - id: grafana
     name: Grafana
     category: System
