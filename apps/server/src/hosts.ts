@@ -1,4 +1,4 @@
-import { gpus, liveStats, storage, systemInfo, temperatures } from "./system";
+import { gpus, liveStats, localLlm, storage, systemInfo, temperatures } from "./system";
 
 type Agent = { id: string; url: string };
 
@@ -20,7 +20,8 @@ export function hosts() {
 
 export async function overview(host: string): Promise<{ status: number; body: unknown }> {
   if (!host || host === "max") {
-    return { status: 200, body: { info: systemInfo(), live: liveStats(), temps: temperatures(), gpus: await gpus(), storage: storage() } };
+    const [gpuList, llm] = await Promise.all([gpus(), localLlm()]);
+    return { status: 200, body: { info: systemInfo(), live: liveStats(), temps: temperatures(), gpus: gpuList, storage: storage(), llm } };
   }
   const agent = agents.find((a) => a.id === host);
   if (!agent) return { status: 404, body: { error: "unknown host" } };

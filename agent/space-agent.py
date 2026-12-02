@@ -7,6 +7,7 @@ network, disk I/O and NVIDIA GPU stats as JSON. Token comes from $SPACE_AGENT_TO
 """
 
 import glob
+import hmac
 import json
 import os
 import platform
@@ -97,6 +98,29 @@ def temperatures():
     }
 
 
+def cached(ttl):
+    def wrap(fn):
+        lock = threading.Lock()
+        slot = [None]
+
+        def inner():
+            hit = slot[0]
+            if hit is not None and time.monotonic() - hit[0] < ttl:
+                return hit[1]
+            with lock:
+                hit = slot[0]
+                if hit is not None and time.monotonic() - hit[0] < ttl:
+                    return hit[1]
+                val = fn()
+                slot[0] = (time.monotonic(), val)
+                return val
+
+        return inner
+
+    return wrap
+
+
+@cached(2)
 def gpus():
     out = []
     if shutil.which("nvidia-smi"):
@@ -128,6 +152,7 @@ def gpus():
     return out
 
 
+@cached(10)
 def storage():
     seen, out = set(), []
     for line in (read("/proc/mounts", "") or "").splitlines():
@@ -197,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if ALLOW and self.client_address[0] not in ALLOW:
             return self.send_error(403)
-        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+        if not hmac.compare_digest(self.headers.get("Authorization") or "", f"Bearer {TOKEN}"):
             return self.send_error(401)
         if self.path != "/stats":
             return self.send_error(404)

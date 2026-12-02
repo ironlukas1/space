@@ -18,11 +18,12 @@ export const vncSocket = upgradeWebSocket((c: Context) => {
       if (!allowed) return ws.close(4401, "unauthorized");
       try {
         const path = await vncSocketPath(name);
-        sock = await Bun.connect({
+        if (closed) return;
+        const connected = await Bun.connect({
           unix: path,
           socket: {
             data(_s, data) {
-              ws.send(data as unknown as Uint8Array<ArrayBuffer>);
+              if (!closed) ws.send(data as unknown as Uint8Array<ArrayBuffer>);
             },
             close() {
               if (!closed) ws.close(1000, "console closed");
@@ -32,12 +33,18 @@ export const vncSocket = upgradeWebSocket((c: Context) => {
             },
           },
         });
+        if (closed) {
+          connected.end();
+          return;
+        }
+        sock = connected;
         for (const p of pending.splice(0)) sock.write(p);
       } catch (e) {
-        ws.close(4404, String((e as Error).message).slice(0, 100));
+        if (!closed) ws.close(4404, String((e as Error).message).slice(0, 100));
       }
     },
     onMessage(evt) {
+      if (closed) return;
       const d = evt.data;
       const bytes = typeof d === "string" ? new TextEncoder().encode(d) : d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d as unknown as ArrayBufferLike);
       if (sock) sock.write(bytes);

@@ -3,6 +3,7 @@ import { guardedHosts } from "../exposure";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { getConnInfo } from "hono/bun";
 import QRCode from "qrcode";
+import { timingSafeEqual } from "node:crypto";
 import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../config";
@@ -12,6 +13,7 @@ import { newSecret, otpauthUri, verifyTotp } from "./totp";
 type Account = { name: string; passwordHash: string; totpSecret: string; lastCounter: number };
 
 const COOKIE = "space_session";
+const FWD_COOKIE = "space_fwd";
 
 // Cloudflare's published IPv4 ranges (cloudflare.com/ips-v4). Traefik replaces X-Forwarded-For with the TCP peer, so a
 // request that hit the origin directly can't pass as Cloudflare and spoof CF-Connecting-IP to dodge the login lockout.
@@ -68,6 +70,13 @@ export function clientIp(c: Context): string {
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const randomToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+
+export function safeEqual(a: string, b: string): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
 
 export function account(): Account | undefined {
   return kvGet<Account>("account");
@@ -167,7 +176,7 @@ auth.get("/state", (c) => {
 auth.post("/setup/begin", async (c) => {
   const { token } = await c.req.json<{ token: string }>();
   const expected = kvGet<string>("setupToken");
-  if (account() || !expected || token !== expected) return c.json({ error: "invalid setup token" }, 403);
+  if (account() || !expected || !safeEqual(token, expected)) return c.json({ error: "invalid setup token" }, 403);
   const secret = newSecret();
   kvSet("pendingTotp", secret);
   const uri = otpauthUri(secret, "luke");
@@ -179,7 +188,7 @@ auth.post("/setup/finish", async (c) => {
   const body = await c.req.json<{ token: string; name: string; password: string; code: string }>();
   const expected = kvGet<string>("setupToken");
   const secret = kvGet<string>("pendingTotp");
-  if (account() || !expected || body.token !== expected || !secret) return c.json({ error: "invalid setup token" }, 403);
+  if (account() || !expected || !safeEqual(body.token, expected) || !secret) return c.json({ error: "invalid setup token" }, 403);
   if (!body.name?.trim()) return c.json({ error: "name required" }, 400);
   if (!body.password || body.password.length < 10) return c.json({ error: "password must be at least 10 characters" }, 400);
   const counter = await verifyTotp(secret, body.code);
@@ -218,9 +227,11 @@ auth.post("/login", async (c) => {
 });
 
 auth.post("/logout", (c) => {
-  const token = getCookie(c, COOKIE);
-  if (token) db.query("DELETE FROM sessions WHERE id = ?").run(sha256(token));
-  deleteCookie(c, COOKIE, { path: "/" });
+  for (const name of [COOKIE, FWD_COOKIE]) {
+    const token = getCookie(c, name);
+    if (token) db.query("DELETE FROM sessions WHERE id = ?").run(sha256(token));
+    if (token || name === COOKIE) deleteCookie(c, name, { path: "/" });
+  }
   return c.json({ ok: true });
 });
 
@@ -236,13 +247,28 @@ auth.post("/password", requireAuth, async (c) => {
     lastCounter: counter,
     passwordHash: await Bun.password.hash(next, { algorithm: "argon2id" }),
   });
+  const currentToken = getCookie(c, COOKIE);
+  if (currentToken) db.query("DELETE FROM sessions WHERE id != ?").run(sha256(currentToken));
+  else db.query("DELETE FROM sessions").run();
   return c.json({ ok: true });
 });
 
-const FWD_COOKIE = "space_fwd";
 const PRIVATE_HOST = /^sp-[a-z0-9-]+\.misaligned\.dev$/;
 const guarded = (host: string) => PRIVATE_HOST.test(host) || guardedHosts().has(host);
 const bridgeTokens = new Map<string, { host: string; expires: number }>();
+
+function sweepAuth() {
+  const now = Date.now();
+  db.query("DELETE FROM sessions WHERE expires_at < ?").run(now);
+  for (const [ip, a] of attempts) {
+    a.fails = a.fails.filter((t) => now - t < WINDOW_MS);
+    if (a.lockedUntil <= now && a.fails.length === 0) attempts.delete(ip);
+  }
+  for (const [k, v] of bridgeTokens) {
+    if (v.expires < now) bridgeTokens.delete(k);
+  }
+}
+setInterval(sweepAuth, 15 * 60_000);
 
 function originalUrl(c: Context) {
   const host = c.req.header("x-forwarded-host") ?? "";
@@ -268,8 +294,10 @@ auth.get("/bridge", (c) => {
   }
   if (target.protocol !== "https:" || !guarded(target.hostname)) return c.text("bad redirect", 400);
   if (!isAuthed(c)) return c.redirect(`/?next=${encodeURIComponent(target.toString())}`, 302);
+  const now = Date.now();
+  for (const [k, v] of bridgeTokens) if (v.expires < now) bridgeTokens.delete(k);
   const token = randomToken();
-  bridgeTokens.set(token, { host: target.hostname, expires: Date.now() + 60_000 });
+  bridgeTokens.set(token, { host: target.hostname, expires: now + 60_000 });
   const back = new URL("/__space_auth", target.origin);
   back.searchParams.set("token", token);
   back.searchParams.set("rd", target.pathname + target.search);

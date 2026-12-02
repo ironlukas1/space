@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config";
 import { kvGet, kvSet } from "./db";
-import { auth, bridgeLanding, csrfGuard, ensureSetupToken, requireAuth } from "./auth";
+import { auth, bridgeLanding, csrfGuard, ensureSetupToken, requireAuth, safeEqual } from "./auth";
 import { startTraefikSync } from "./traefik";
 import { appsView, findApp } from "./apps";
 import { containerAction, streamLogs } from "./docker";
@@ -54,6 +54,13 @@ const offPage = (host: string) => `<!doctype html><meta charset="utf-8"><meta na
 <div style="opacity:.6">Its public address was switched off in space. Turn it back on in the app's settings there.</div></div></body>`;
 
 app.use("*", async (c, next) => {
+  await next();
+  if (!c.res.headers.has("x-content-type-options")) c.res.headers.set("x-content-type-options", "nosniff");
+  if (!c.res.headers.has("referrer-policy")) c.res.headers.set("referrer-policy", "same-origin");
+  if (!c.res.headers.has("x-frame-options")) c.res.headers.set("x-frame-options", "SAMEORIGIN");
+});
+
+app.use("*", async (c, next) => {
   const host = (c.req.header("host") ?? "").split(":")[0];
   if (host && offHosts().has(host)) return c.html(offPage(host), 503);
   return next();
@@ -82,7 +89,7 @@ function hookToken(): string {
 }
 
 app.post("/hooks/:token/:source{alertmanager|uptime|generic}", async (c) => {
-  if (c.req.param("token") !== hookToken()) return c.json({ error: "bad token" }, 403);
+  if (!safeEqual(c.req.param("token"), hookToken())) return c.json({ error: "bad token" }, 403);
   const body = await c.req.json().catch(() => ({}));
   const source = c.req.param("source");
   if (source === "alertmanager") {

@@ -48,10 +48,16 @@ export const streamSocket = upgradeWebSocket((c: Context) => {
       if (!allowed) return ws.close(4401, "unauthorized");
       try {
         const target = await consoleTarget(name);
+        if (closed) return;
         const stun = await stunAddr().catch(() => "");
+        if (closed) return;
         const argv = [BIN, ...("dbus" in target ? ["--dbus", target.dbus] : ["--vnc", target.vnc]), ...(stun ? ["--stun", stun] : [])];
         const cmd = config.hostExec === "nsenter" ? ["nsenter", "-t", "1", "-n", "--", ...argv] : argv;
         proc = Bun.spawn(cmd, { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+        if (closed) {
+          proc.kill();
+          return;
+        }
         for (const p of pending.splice(0)) toChild(p);
         const raw = ws.raw as unknown as { getBufferedAmount(): number };
         (async () => {
@@ -89,10 +95,11 @@ export const streamSocket = upgradeWebSocket((c: Context) => {
           if (!closed) ws.close(1011, "stream error");
         });
       } catch (e) {
-        ws.close(4404, String((e as Error).message).slice(0, 100));
+        if (!closed) ws.close(4404, String((e as Error).message).slice(0, 100));
       }
     },
     onMessage(evt) {
+      if (closed) return;
       const d = evt.data;
       const bytes = typeof d === "string" ? enc.encode(d) : d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d as unknown as ArrayBufferLike);
       toChild(frame(1, bytes));

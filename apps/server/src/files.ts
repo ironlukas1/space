@@ -16,7 +16,7 @@ import {
   writeFileSync,
   type Stats,
 } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { lstat, readdir, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { config, type Root } from "./config";
 import { thumbKind, thumbnail } from "./thumbs";
@@ -98,6 +98,26 @@ function entry(dir: string, name: string) {
     const l = lstatSync(full);
     link = l.isSymbolicLink();
     st = link ? statSync(full) : l;
+  } catch {
+    return { name, type: "broken" as const, size: 0, mtime: 0, link: true };
+  }
+  return {
+    name,
+    type: st.isDirectory() ? ("dir" as const) : ("file" as const),
+    size: st.isDirectory() ? 0 : st.size,
+    mtime: st.mtimeMs,
+    link,
+  };
+}
+
+async function entryAsync(dir: string, name: string) {
+  const full = join(dir, name);
+  let st: Stats;
+  let link = false;
+  try {
+    const l = await lstat(full);
+    link = l.isSymbolicLink();
+    st = link ? await stat(full) : l;
   } catch {
     return { name, type: "broken" as const, size: 0, mtime: 0, link: true };
   }
@@ -222,7 +242,8 @@ files.post("/mkdir", async (c) => {
 
 files.post("/rename", async (c) => {
   const { root: rootId, path, name } = await c.req.json<{ root: string; path: string; name: string }>();
-  const { abs } = resolveIn(rootId, path);
+  const { abs, root: r } = resolveIn(rootId, path);
+  if (abs === r.real) throw new FsError(400, "cannot modify root directory");
   const target = join(dirname(abs), validName(name));
   if (existsSync(target)) throw new FsError(409, "a file with that name already exists");
   renameSync(abs, target);
@@ -258,7 +279,8 @@ function trashDir(r: ReturnType<typeof root>) {
 files.post("/trash", async (c) => {
   const { root: rootId, path, names } = await c.req.json<{ root: string; path: string; names: string[] }>();
   for (const name of names.map(validName)) {
-    const { abs, root: r } = resolveIn(rootId, join(path, name));
+    const { abs, root: r } = resolveIn(rootId, join(path ?? "", name));
+    if (abs === r.real) throw new FsError(400, "cannot modify root directory");
     const dir = trashDir(r);
     const id = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
     const e = entry(dirname(abs), name);
@@ -312,11 +334,45 @@ files.post("/trash/empty", async (c) => {
   return c.json({ ok: true });
 });
 
-type Upload = { id: string; root: string; path: string; name: string; size: number; received: number; temp: string };
+type Upload = { id: string; root: string; path: string; name: string; size: number; received: number; temp: string; updatedAt: number };
 const uploads = new Map<string, Upload>();
+const UPLOAD_TTL_MS = 6 * 3600_000;
+
+function sweepUploads() {
+  const cutoff = Date.now() - UPLOAD_TTL_MS;
+  for (const [id, u] of uploads) {
+    if (u.updatedAt < cutoff) {
+      try {
+        rmSync(u.temp, { force: true });
+      } catch {}
+      uploads.delete(id);
+    }
+  }
+}
+setInterval(sweepUploads, 30 * 60_000);
+
+async function sweepOrphanedUploads() {
+  const cutoff = Date.now() - UPLOAD_TTL_MS;
+  for (const r of config.roots) {
+    try {
+      const base = await realpath(r.path);
+      const dir = join(base, UPLOADS);
+      const names = await readdir(dir);
+      for (const name of names) {
+        const full = join(dir, name);
+        try {
+          const st = await lstat(full);
+          if (st.isFile() && st.mtimeMs < cutoff) await rm(full, { force: true });
+        } catch {}
+      }
+    } catch {}
+  }
+}
+sweepOrphanedUploads().catch(() => {});
 
 files.post("/upload", async (c) => {
   const { root: rootId, path, name, size } = await c.req.json<{ root: string; path: string; name: string; size: number }>();
+  if (!Number.isInteger(size) || size < 0) throw new FsError(400, "invalid size");
   const relName = name.split("/").map(validName).join("/");
   const { abs: dir, root: r } = resolveIn(rootId, path);
   const tmpDir = join(r.real, UPLOADS);
@@ -324,7 +380,7 @@ files.post("/upload", async (c) => {
   const id = crypto.randomUUID();
   const temp = join(tmpDir, id);
   writeFileSync(temp, "");
-  uploads.set(id, { id, root: rootId, path: relative(r.real, dir), name: relName, size, received: 0, temp });
+  uploads.set(id, { id, root: rootId, path: relative(r.real, dir), name: relName, size, received: 0, temp, updatedAt: Date.now() });
   return c.json({ id });
 });
 
@@ -343,6 +399,7 @@ files.put("/upload/:id", async (c) => {
   if (u.received + chunk.length > u.size) throw new FsError(400, "more data than announced");
   appendFileSync(u.temp, chunk);
   u.received += chunk.length;
+  u.updatedAt = Date.now();
   return c.json({ received: u.received });
 });
 
@@ -396,28 +453,45 @@ files.put("/text", async (c) => {
 
 let recentCache: { ts: number; items: unknown[] } | null = null;
 
-files.get("/recent", (c) => {
+files.get("/recent", async (c) => {
   if (recentCache && Date.now() - recentCache.ts < 30_000) return c.json(recentCache.items);
   const found: { root: string; path: string; name: string; size: number; mtime: number }[] = [];
+  const deadline = Date.now() + 3000;
   for (const r of config.roots.filter((x) => x.id === "home" || x.id === "home2")) {
-    if (!existsSync(r.path)) continue;
-    const base = realpathSync(r.path);
+    if (Date.now() >= deadline) break;
+    let base: string;
+    try {
+      base = await realpath(r.path);
+    } catch {
+      continue;
+    }
     const queue: [string, number][] = [[base, 0]];
     let scanned = 0;
-    while (queue.length && scanned < 20_000) {
+    while (queue.length && scanned < 20_000 && Date.now() < deadline) {
       const [dir, depth] = queue.shift()!;
-      let names: string[];
+      let items;
       try {
-        names = readdirSync(dir);
+        items = await readdir(dir, { withFileTypes: true });
       } catch {
         continue;
       }
-      for (const n of names) {
+      for (const d of items) {
+        if (scanned >= 20_000 || Date.now() >= deadline) break;
         scanned++;
+        const n = d.name;
         if (n.startsWith(".") || n === "node_modules") continue;
-        const e = entry(dir, n);
-        if (e.type === "dir" && !e.link && depth < 4) queue.push([join(dir, n), depth + 1]);
-        else if (e.type === "file") found.push({ root: r.id, path: relative(base, dir), name: n, size: e.size, mtime: e.mtime });
+        if (d.isDirectory()) {
+          if (depth < 4) queue.push([join(dir, n), depth + 1]);
+        } else if (d.isFile()) {
+          try {
+            const st = await lstat(join(dir, n));
+            found.push({ root: r.id, path: relative(base, dir), name: n, size: st.size, mtime: st.mtimeMs });
+          } catch {}
+        } else {
+          const e = await entryAsync(dir, n);
+          if (e.type === "dir" && !e.link && depth < 4) queue.push([join(dir, n), depth + 1]);
+          else if (e.type === "file") found.push({ root: r.id, path: relative(base, dir), name: n, size: e.size, mtime: e.mtime });
+        }
       }
     }
   }
@@ -426,28 +500,39 @@ files.get("/recent", (c) => {
   return c.json(items);
 });
 
-files.get("/search", (c) => {
+files.get("/search", async (c) => {
   const rootId = c.req.query("root")!;
   const q = (c.req.query("q") ?? "").toLowerCase().trim();
   if (q.length < 2) return c.json([]);
   const { abs: start, root: r } = resolveIn(rootId, c.req.query("path") ?? "");
   const results: { path: string; name: string; type: string; size: number; mtime: number }[] = [];
   const queue = [start];
+  const deadline = Date.now() + 3000;
   let scanned = 0;
-  while (queue.length && results.length < 200 && scanned < 60_000) {
+  while (queue.length && results.length < 200 && scanned < 60_000 && Date.now() < deadline) {
     const dir = queue.shift()!;
-    let names: string[];
+    let items;
     try {
-      names = readdirSync(dir);
+      items = await readdir(dir, { withFileTypes: true });
     } catch {
       continue;
     }
-    for (const n of names) {
+    for (const d of items) {
+      if (results.length >= 200 || scanned >= 60_000 || Date.now() >= deadline) break;
       scanned++;
+      const n = d.name;
       if (HIDDEN.has(n) || n === "node_modules" || n === ".git") continue;
-      const e = entry(dir, n);
-      if (n.toLowerCase().includes(q)) results.push({ ...e, path: relative(r.real, dir), name: n });
-      if (e.type === "dir" && !e.link) queue.push(join(dir, n));
+      const matched = n.toLowerCase().includes(q);
+      if (d.isDirectory()) {
+        if (matched) results.push({ ...(await entryAsync(dir, n)), path: relative(r.real, dir), name: n });
+        queue.push(join(dir, n));
+      } else if (d.isFile() || d.isSymbolicLink()) {
+        if (matched) results.push({ ...(await entryAsync(dir, n)), path: relative(r.real, dir), name: n });
+      } else {
+        const e = await entryAsync(dir, n);
+        if (matched) results.push({ ...e, path: relative(r.real, dir), name: n });
+        if (e.type === "dir" && !e.link) queue.push(join(dir, n));
+      }
     }
   }
   return c.json(results);

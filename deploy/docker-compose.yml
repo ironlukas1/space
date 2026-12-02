@@ -12,6 +12,8 @@ services:
     restart: unless-stopped
     privileged: true
     pid: host
+    mem_limit: 2g
+    pids_limit: 256
     env_file:
       - path: .env
         required: false
@@ -24,6 +26,7 @@ services:
       SPACE_TRAEFIK_DIR: /home/admin/homelab/infra/dynamic
       SPACE_TRAEFIK_API: http://traefik:8080
       SPACE_PROMETHEUS: http://prometheus:9090
+      SPACE_LOCAL_LLAMA_SWAP: http://172.22.0.1:8400
       SPACE_ROOTS: "home:Home:/space:home,home2:Home 2:/mnt/models2/home:drive,vms:VM Storage:/mnt/models2/vms:vm,models:Models:/mnt/models2/models:models,media:Media:/home/admin/homelab/data:media,nas:Synology:/mnt/synology:nas,config:App configs:/home/admin/homelab:config"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

@@ -277,3 +277,21 @@ export function systemInfo() {
     cpu: cpuModel,
   };
 }
+
+export type LlmModel = { model: string; state: string };
+
+const localLlamaSwap = process.env.SPACE_LOCAL_LLAMA_SWAP ?? "http://172.22.0.1:8400";
+
+async function readLocalLlm(): Promise<LlmModel[] | null> {
+  if (!localLlamaSwap) return null;
+  try {
+    const res = await fetch(`${localLlamaSwap.replace(/\/+$/, "")}/running`, { signal: AbortSignal.timeout(1000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { running?: { model?: string; state?: string }[] };
+    return (data.running ?? []).map((m) => ({ model: String(m.model ?? ""), state: String(m.state ?? "") }));
+  } catch {
+    return null;
+  }
+}
+
+export const localLlm = swr(readLocalLlm, 2000);
