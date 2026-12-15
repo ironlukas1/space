@@ -204,7 +204,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
 
           <div
             aria-hidden
-            className="mobile-bottom-blur pointer-events-none fixed inset-x-0 bottom-[74px] h-[56px]"
+            className="mobile-bottom-blur pointer-events-none fixed inset-x-0 bottom-0 h-[136px]"
             style={{ zIndex: 5 }}
           />
         </>

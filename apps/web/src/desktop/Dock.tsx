@@ -47,7 +47,7 @@ export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
           shadow={0.6}
           overWindows
           tint={[0.07, 0.08, 0.14, 0.14]}
-          className="flex h-[68px] max-w-[calc(100vw-20px)] items-center gap-3 px-3.5"
+          className="flex h-[68px] max-w-[calc(100vw-20px)] items-center gap-3 px-3.5 !shadow-[0_14px_38px_-10px_rgb(0_0_0/.65),inset_0_1px_0_rgb(255_255_255/.34),inset_0_-1px_0_rgb(255_255_255/.1),inset_0_0_0_1px_rgb(255_255_255/.14)]"
         >
           <button
             aria-label="Launchpad"
