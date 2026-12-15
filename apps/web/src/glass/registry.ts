@@ -12,7 +12,7 @@ export type GlassOptions = {
   focusLayer?: boolean;
 };
 
-export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number; clipEl?: HTMLElement | null };
+export type GlassEntry = { el: HTMLElement; opts: GlassOptions; order: number; clipEls?: HTMLElement[] };
 
 const entries = new Set<GlassEntry>();
 let order = 0;
@@ -71,14 +71,31 @@ function intersects(a: DOMRect, b: DOMRect) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
-export function clipElement(el: HTMLElement): HTMLElement | null {
+export function clipElements(el: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
   let node = el.parentElement;
   while (node && node !== document.body) {
     const s = getComputedStyle(node);
-    if (/(auto|scroll|hidden|clip)/.test(s.overflowY + s.overflowX)) return node;
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowY + s.overflowX)) out.push(node);
     node = node.parentElement;
   }
-  return null;
+  return out;
+}
+
+export function intersectClipRect(els: HTMLElement[]): { left: number; top: number; width: number; height: number } | null {
+  if (!els.length) return null;
+  let left = -1e4;
+  let top = -1e4;
+  let right = 1e4;
+  let bottom = 1e4;
+  for (const el of els) {
+    const r = el.getBoundingClientRect();
+    if (r.left > left) left = r.left;
+    if (r.top > top) top = r.top;
+    if (r.right < right) right = r.right;
+    if (r.bottom < bottom) bottom = r.bottom;
+  }
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
 const windows = document.getElementsByClassName("win-surface") as HTMLCollectionOf<HTMLElement>;

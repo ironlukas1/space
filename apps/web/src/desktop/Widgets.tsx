@@ -39,7 +39,6 @@ import { BuiltinIcon } from "../icons/packs";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { api } from "../lib/api";
 import { bytes, pct, rate } from "../lib/format";
-import { useMobile } from "../lib/mobile";
 import { useNotify } from "../lib/notify";
 import { useHost, useOverview } from "../lib/overview";
 import { usePrefs } from "../lib/prefs";
@@ -509,10 +508,8 @@ export function DesktopWidget({ id }: { id: string }) {
 }
 
 function WidgetGlass({ children }: { children: ReactNode }) {
-  const mobile = useMobile();
   return (
     <LiquidGlass
-      cssOnly={mobile}
       radius={24}
       bezel={22}
       refraction={1}

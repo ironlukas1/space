@@ -156,10 +156,10 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
       {mobile ? (
         <>
           <div
-            className="focus-fade focus-recede fixed inset-x-0 top-0 bottom-0 overflow-y-auto pt-[44px] pb-[132px] no-scrollbar"
+            className="focus-fade focus-recede mobile-scroll-mask fixed inset-x-0 top-[40px] bottom-0 overflow-y-auto pt-2 pb-[132px] no-scrollbar"
             style={{ WebkitOverflowScrolling: "touch" }}
           >
-            <div className="flex items-center justify-between px-5 pt-2 pb-2">
+            <div className="flex items-center justify-between px-5 pt-1 pb-2">
               <h1 className="text-[26px] font-semibold tracking-tight [text-shadow:0_2px_18px_rgb(0_0_0/.5)]">
                 {hello}, {name}.
               </h1>
@@ -204,12 +204,7 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
 
           <div
             aria-hidden
-            className="mobile-top-fade pointer-events-none fixed inset-x-0 top-0 h-[52px]"
-            style={{ zIndex: 5 }}
-          />
-          <div
-            aria-hidden
-            className="mobile-bottom-fade pointer-events-none fixed inset-x-0 bottom-0 h-[126px]"
+            className="mobile-bottom-blur pointer-events-none fixed inset-x-0 bottom-[74px] h-[56px]"
             style={{ zIndex: 5 }}
           />
         </>

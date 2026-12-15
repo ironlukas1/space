@@ -1,4 +1,4 @@
-import { clipElement, coveredByWindow, effectiveOpacity, glassEntries, glassState, setGlassActive } from "../../glass/registry";
+import { clipElements, coveredByWindow, effectiveOpacity, glassEntries, glassState, intersectClipRect, setGlassActive } from "../../glass/registry";
 import { GLASS_FRAG, IMAGE_FRAG, MAX_GLASS, QUAD_VERT, SCENE_FRAG } from "./shaders";
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
@@ -71,6 +71,12 @@ export class SceneRenderer {
     this.wake();
   };
   private onActivity = () => this.wake();
+  private onScroll = () => {
+    const now = performance.now();
+    this.activeUntil = Math.max(this.activeUntil, now + 800);
+    this.frame(now);
+    if (!this.raf) this.raf = requestAnimationFrame(this.loop);
+  };
   private onTransition = () => this.wake(700);
   private loop = (now: number) => {
     this.raf = 0;
@@ -93,7 +99,8 @@ export class SceneRenderer {
     this.fbo = gl.createFramebuffer()!;
     addEventListener("pointermove", this.onMove, { passive: true });
     addEventListener("resize", this.onResize);
-    for (const ev of ["pointerdown", "pointerup", "wheel", "keydown"]) addEventListener(ev, this.onActivity, { passive: true });
+    for (const ev of ["pointerdown", "pointerup", "touchstart", "touchmove", "wheel", "keydown"]) addEventListener(ev, this.onActivity, { passive: true });
+    document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     document.addEventListener("visibilitychange", this.onActivity);
     document.addEventListener("transitionrun", this.onTransition, { passive: true });
     this.observer = new MutationObserver((records) => {
@@ -182,7 +189,8 @@ export class SceneRenderer {
     this.observer.disconnect();
     removeEventListener("pointermove", this.onMove);
     removeEventListener("resize", this.onResize);
-    for (const ev of ["pointerdown", "pointerup", "wheel", "keydown"]) removeEventListener(ev, this.onActivity);
+    for (const ev of ["pointerdown", "pointerup", "touchstart", "touchmove", "wheel", "keydown"]) removeEventListener(ev, this.onActivity);
+    document.removeEventListener("scroll", this.onScroll, true);
     document.removeEventListener("visibilitychange", this.onActivity);
     document.removeEventListener("transitionrun", this.onTransition);
     this.gl.getExtension("WEBGL_lose_context")?.loseContext(); // login ↔ desktop swaps the canvas; browsers cap live contexts
@@ -218,6 +226,7 @@ export class SceneRenderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.texSize = { w: tw, h: th };
     }
+    for (const e of glassEntries()) delete e.clipEls;
     this.sceneDirty = true;
     this.dirty = false;
   }
@@ -230,7 +239,7 @@ export class SceneRenderer {
     for (const entry of glassEntries()) {
       if (count >= MAX_GLASS) break;
       const r = entry.el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
+      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       const o = entry.opts;
       if (o.overWindows && coveredByWindow(r)) {
         entry.el.dataset.glassFallback = "1";
@@ -245,10 +254,10 @@ export class SceneRenderer {
       a.tint.set(o.tint ?? [0.08, 0.1, 0.16, 0.12], i);
       a.fx.set([opacity, o.specular ?? 1, o.shadow ?? 0.5, o.chroma ?? 0.22], i);
       a.fx2.set([o.magnify ?? 0.03, 0, 0, 0], i);
-      if (entry.clipEl === undefined) entry.clipEl = clipElement(entry.el);
-      const c = entry.clipEl?.getBoundingClientRect();
+      if (entry.clipEls === undefined) entry.clipEls = clipElements(entry.el);
+      const c = intersectClipRect(entry.clipEls);
       a.clip.set(c ? [c.left, c.top, c.width, c.height] : [-1e4, -1e4, 2e4, 2e4], i);
-      sig += `${r.left.toFixed(1)},${r.top.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${opacity.toFixed(2)},${c ? c.top.toFixed(0) : ""};`;
+      sig += `${r.left.toFixed(1)},${r.top.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${opacity.toFixed(2)},${c ? `${c.left.toFixed(0)},${c.top.toFixed(0)},${c.width.toFixed(0)},${c.height.toFixed(0)}` : ""};`;
       count++;
     }
     return { count, sig };
