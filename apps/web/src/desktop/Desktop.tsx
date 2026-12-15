@@ -154,52 +154,65 @@ export function Desktop({ name, onLogout }: { name: string; onLogout: () => void
       </div>
 
       {mobile ? (
-        <div
-          className="focus-fade focus-recede fixed inset-x-0 top-[42px] bottom-0 overflow-y-auto pb-[106px] no-scrollbar"
-          style={{ WebkitOverflowScrolling: "touch" }}
-        >
-          <div className="flex items-center justify-between px-5 pt-3 pb-2">
-            <h1 className="text-[26px] font-semibold tracking-tight [text-shadow:0_2px_18px_rgb(0_0_0/.5)]">
-              {hello}, {name}.
-            </h1>
-            <button
-              aria-label="Desktop actions"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                showMenu({ clientX: r.right, clientY: r.bottom + 6 }, [
-                  { label: "New folder", icon: FolderPlus, onClick: () => newFolder([]) },
-                  { label: "Add shortcut", icon: Link, onClick: () => setShortcutDialog({}) },
-                  { label: "Edit widgets", icon: LayoutGrid, onClick: () => setPicker(true) },
-                  { label: "Change wallpaper", icon: Image, onClick: () => launch(settings, { page: "wallpaper" }) },
-                ]);
-              }}
-              className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/90 active:scale-95"
-            >
-              <Plus size={17} />
-            </button>
-          </div>
+        <>
+          <div
+            className="focus-fade focus-recede fixed inset-x-0 top-0 bottom-0 overflow-y-auto pt-[44px] pb-[132px] no-scrollbar"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
+            <div className="flex items-center justify-between px-5 pt-2 pb-2">
+              <h1 className="text-[26px] font-semibold tracking-tight [text-shadow:0_2px_18px_rgb(0_0_0/.5)]">
+                {hello}, {name}.
+              </h1>
+              <button
+                aria-label="Desktop actions"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  showMenu({ clientX: r.right, clientY: r.bottom + 6 }, [
+                    { label: "New folder", icon: FolderPlus, onClick: () => newFolder([]) },
+                    { label: "Add shortcut", icon: Link, onClick: () => setShortcutDialog({}) },
+                    { label: "Edit widgets", icon: LayoutGrid, onClick: () => setPicker(true) },
+                    { label: "Change wallpaper", icon: Image, onClick: () => launch(settings, { page: "wallpaper" }) },
+                  ]);
+                }}
+                className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/90 active:scale-95"
+              >
+                <Plus size={17} />
+              </button>
+            </div>
 
-          {widgets.length > 0 && (
-            <div
-              className="mt-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 no-scrollbar"
-              style={{ "--wg-w": "224px", "--wg-h": "134px", "--wg-p": "15px" } as React.CSSProperties}
-            >
-              {widgets.map((w) => (
-                <div key={w} className="shrink-0 snap-start">
-                  <DesktopWidget id={w} />
+            {widgets.length > 0 && (
+              <div
+                className="mt-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 no-scrollbar"
+                style={{ "--wg-w": "228px", "--wg-h": "134px", "--wg-p": "15px" } as React.CSSProperties}
+              >
+                {widgets.map((w) => (
+                  <div key={w} className="shrink-0 snap-start">
+                    <DesktopWidget id={w} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-4 grid grid-cols-4 gap-x-1.5 gap-y-4 px-3">
+              {visible.map((d, i) => (
+                <div key={d.key} className="flex justify-center">
+                  <AppTile desc={d} index={i} size={58} compact />
                 </div>
               ))}
             </div>
-          )}
-
-          <div className="mt-4 grid grid-cols-4 gap-x-1.5 gap-y-4 px-3">
-            {visible.map((d, i) => (
-              <div key={d.key} className="flex justify-center">
-                <AppTile desc={d} index={i} size={58} compact />
-              </div>
-            ))}
           </div>
-        </div>
+
+          <div
+            aria-hidden
+            className="mobile-top-fade pointer-events-none fixed inset-x-0 top-0 h-[52px]"
+            style={{ zIndex: 5 }}
+          />
+          <div
+            aria-hidden
+            className="mobile-bottom-fade pointer-events-none fixed inset-x-0 bottom-0 h-[126px]"
+            style={{ zIndex: 5 }}
+          />
+        </>
       ) : (
         <div className="focus-fade focus-recede fixed inset-x-0 top-[30px] bottom-[96px] overflow-hidden" onContextMenu={desktopMenu}>
           <div

@@ -39,6 +39,7 @@ export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
         style={{ zIndex: 90000, bottom: "max(12px, env(safe-area-inset-bottom))" }}
       >
         <LiquidGlass
+          cssOnly
           radius={26}
           bezel={22}
           refraction={1.1}
@@ -47,7 +48,7 @@ export function Dock({ onLaunchpad }: { onLaunchpad: () => void }) {
           shadow={0.55}
           overWindows
           tint={[0.06, 0.08, 0.14, 0.24]}
-          className="flex h-[68px] max-w-[calc(100vw-20px)] items-center gap-3 px-3.5"
+          className="flex h-[68px] max-w-[calc(100vw-20px)] items-center gap-3 !bg-[rgb(16_20_34/.62)] px-3.5 shadow-[0_14px_38px_-8px_rgb(0_0_0/.75),inset_0_1px_0_rgb(255_255_255/.26),inset_0_0_0_1px_rgb(255_255_255/.12)]"
         >
           <button
             aria-label="Launchpad"
