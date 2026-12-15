@@ -1,0 +1,29 @@
+# Safe Public Demo Mode — ZERO Docker socket, ZERO host mounts, ZERO privileged access.
+# Great for trying space locally or hosting a public interactive demo.
+#
+# Usage:
+#   docker compose -f docker-compose.demo.yml up -d
+#   Open http://localhost:3000
+
+services:
+  space-demo:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        SPACE_VERSION: demo
+    image: space:demo
+    container_name: space-demo
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+    ports:
+      - "${PORT:-3000}:3000"
+    mem_limit: 512m
+    pids_limit: 128
+    environment:
+      PORT: "3000"
+      SPACE_DEMO: "1"
+      SPACE_HOST_NAME: homelab

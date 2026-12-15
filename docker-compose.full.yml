@@ -1,0 +1,14 @@
+# Full OS Overlay — enables host shell (nsenter), host GPU telemetry, and libvirt/QEMU VM streaming.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.full.yml up -d
+
+services:
+  space:
+    privileged: true
+    pid: host
+    environment:
+      SPACE_HOST_EXEC: nsenter
+      SPACE_SHELL_USER: ${SPACE_SHELL_USER:-}
+      SPACE_VM_DIR: ${SPACE_VM_DIR:-/data/vms}
+    volumes:
+      - ${SPACE_HOST_VMS_DIR:-./data/vms}:${SPACE_VM_DIR:-/data/vms}

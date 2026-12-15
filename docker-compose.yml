@@ -1,0 +1,38 @@
+# Standard / Safe Mode — no privileged container, no pid: host.
+# Runs on http://<your-host-ip>:3000 out of the box with Docker discovery, App Store,
+# Files, Live Monitor, container terminal, widgets, and Password + TOTP auth.
+#
+# For host terminal (nsenter), GPU telemetry, and libvirt/QEMU VM streaming, layer the Full OS overlay:
+#   docker compose -f docker-compose.yml -f docker-compose.full.yml up -d
+
+services:
+  space:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        SPACE_VERSION: ${SPACE_VERSION:-latest}
+    image: space:latest
+    container_name: space
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    mem_limit: 2g
+    pids_limit: 256
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "3000"
+      SPACE_HOST_NAME: ${SPACE_HOST_NAME:-homelab}
+      # Optional: set when serving behind a reverse proxy / custom domain
+      # SPACE_ORIGIN: https://space.example.com
+      # SPACE_PRIVATE_DOMAIN: example.com
+      # SPACE_DOCKER_NETWORK: homelab
+      # Optional: mount additional folders for the Files app (id:Label:/container/path:icon)
+      # SPACE_ROOTS: "home:Home:/data/home:home"
+    volumes:
+      - ./data:/data
+      # Required for container discovery, logs, controls, and App Store installs.
+      # For stricter isolation, point DOCKER_SOCKET or a docker-socket-proxy here instead.
+      - /var/run/docker.sock:/var/run/docker.sock

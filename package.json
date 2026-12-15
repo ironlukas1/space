@@ -1,0 +1,14 @@
+{
+  "name": "space",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:server": "bun --cwd apps/server run dev",
+    "dev:web": "bun --cwd apps/web run dev",
+    "build": "bun --cwd apps/web run build",
+    "typecheck": "bun --cwd apps/server run typecheck && bun --cwd apps/web run typecheck"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
+  }
+}

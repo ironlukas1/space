@@ -1,0 +1,18 @@
+# Optional curated app catalog.
+# space automatically discovers Docker Compose projects on the host, matches icons from
+# dashboard-icons, and lets you customize names, icons, URLs, or hide apps directly in the UI.
+#
+# Use this file only if you want to pin custom groups, helper containers, or iframe/CSP rules:
+#
+# apps:
+#   - id: jellyfin
+#     name: Jellyfin
+#     category: Media
+#     description: Movies & TV
+#     project: media
+#     container: jellyfin
+#     url: https://jellyfin.example.com
+#     open: tab
+#     icon: jellyfin
+
+apps: []
