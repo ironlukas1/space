@@ -280,7 +280,7 @@ export function systemInfo() {
 
 export type LlmModel = { model: string; state: string };
 
-const localLlamaSwap = process.env.SPACE_LOCAL_LLAMA_SWAP ?? "http://172.22.0.1:8400";
+const localLlamaSwap = process.env.SPACE_LOCAL_LLAMA_SWAP ?? "";
 
 async function readLocalLlm(): Promise<LlmModel[] | null> {
   if (!localLlamaSwap) return null;

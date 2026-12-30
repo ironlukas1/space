@@ -1,0 +1,12 @@
+# Only the workspaces and catalog are needed by deploy/Dockerfile.
+*
+!package.json
+!bun.lock
+!apps/
+!catalog/
+**/node_modules
+**/dist
+**/data
+**/.env*
+**/*.sqlite*
+apps/streamer/space-stream

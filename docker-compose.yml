@@ -1,4 +1,5 @@
-# Standard / Safe Mode — no privileged container, no pid: host.
+# Standard mode mounts the Docker socket, granting host-level control.
+# For a loopback-only simulation, use docker-compose.demo.yml instead.
 # Runs on http://<your-host-ip>:3000 out of the box with Docker discovery, App Store,
 # Files, Live Monitor, container terminal, widgets, and Password + TOTP auth.
 #
@@ -34,5 +35,4 @@ services:
     volumes:
       - ./data:/data
       # Required for container discovery, logs, controls, and App Store installs.
-      # For stricter isolation, point DOCKER_SOCKET or a docker-socket-proxy here instead.
       - /var/run/docker.sock:/var/run/docker.sock

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render the given scenes at full quality on max: ./run.sh earth saturn ...
+# Render the given scenes at full quality: ./run.sh earth saturn ...
 set -uo pipefail
 cd "$(dirname "$0")/.."
 for scene in "$@"; do

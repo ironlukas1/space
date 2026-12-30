@@ -228,7 +228,7 @@ function Wallhaven({ current, onAdded }: { current: string; onAdded: (id: Wallpa
         </div>
       )}
       {!loading && items.length === 0 && <p className="text-[12px] text-ink-faint">No results.</p>}
-      <p className="mt-3 text-[11px] text-ink-faint">Safe-for-work results from wallhaven.cc. Picking one downloads the full image to max.</p>
+      <p className="mt-3 text-[11px] text-ink-faint">Safe-for-work results from wallhaven.cc. Picking one downloads the full image to your server.</p>
     </Section>
   );
 }

@@ -572,7 +572,7 @@ export async function updateVm(name: string, patch: { cpus?: number; memoryGB?: 
   }
   if (patch.gl !== undefined) {
     const node = glRenderNode();
-    if (patch.gl && !node) throw new Error("max has no GPU render node for 3D acceleration");
+    if (patch.gl && !node) throw new Error("The host has no GPU render node for 3D acceleration");
     await redefine(name, (xml) => {
       if (patch.gl && !/<model type='virtio' heads='1' primary='yes'/.test(xml)) throw new Error("3D acceleration needs the VirtIO display adapter");
       return displayXml(xml, patch.gl ? node : null);

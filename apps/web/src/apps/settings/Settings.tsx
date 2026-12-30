@@ -476,7 +476,7 @@ function HomeAssistantPage() {
   return (
     <>
       <Section title="Connection">
-        <Row label="Address" hint="Where space reaches Home Assistant (it runs on max's host network).">
+        <Row label="Address" hint="Use a Home Assistant URL reachable from the space container.">
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}

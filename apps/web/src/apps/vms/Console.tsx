@@ -394,7 +394,7 @@ function Stopped({ vm, act, winId }: { vm: Vm; act: (action: string, label: stri
 
         {(vm.glCapable || vm.gl) && (
           <Section title="Graphics">
-            <Row label="3D acceleration" hint="Renders the desktop on max's Intel GPU and streams every frame (up to 60 fps) with sound and a shared clipboard. Linux guests only.">
+            <Row label="3D acceleration" hint="Renders the desktop on the host GPU and streams every frame (up to 60 fps) with sound and a shared clipboard. Linux guests only.">
               <Toggle
                 checked={vm.gl}
                 onChange={(gl) =>
@@ -409,13 +409,13 @@ function Stopped({ vm, act, winId }: { vm: Vm; act: (action: string, label: stri
         )}
 
         <Section title="Startup">
-          <Row label="Start when max boots" hint="libvirt starts this VM automatically after a reboot of max.">
+          <Row label="Start when the host boots" hint="libvirt starts this VM automatically after the host reboots.">
             <Toggle
               checked={vm.autostart}
               onChange={(autostart) =>
                 api
                   .patch(`/vms/${vm.name}`, { autostart })
-                  .then(() => toast({ title: `${vm.name}: ${autostart ? "starts with max" : "manual start"}`, level: "success" }))
+                  .then(() => toast({ title: `${vm.name}: ${autostart ? "starts with the host" : "manual start"}`, level: "success" }))
                   .catch((e) => toast({ title: e.message, level: "error" }))
               }
             />

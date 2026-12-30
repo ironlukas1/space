@@ -1,0 +1,35 @@
+name: Demo smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: docker-compose.demo.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate demo isolation
+        run: |
+          docker compose config --format json | jq -e '
+            .services.demo |
+            (.privileged != true) and (.pid != "host") and
+            (.volumes | all(.type == "volume")) and
+            (.ports | all(.host_ip == "127.0.0.1"))
+          '
+      - name: Build and start the demo
+        run: docker compose up --build --wait --wait-timeout 60
+      - name: Check the web UI and simulated API
+        run: |
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:18080/api/health | jq -e '.ok and .demo'
+          curl -fsS http://127.0.0.1:18080/api/auth/state | jq -e '.authed and .demo'
+      - if: always()
+        run: docker compose down --volumes

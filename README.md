@@ -1,105 +1,58 @@
 # space
 
-**A self-hosted Liquid Glass Web OS for your homelab.**
+A self-hosted browser desktop for managing Docker apps, browsing files and watching your servers side by side.
 
-`space` turns your Docker server into a fast, floating-window desktop right in your browser — combining a real WebGL liquid-glass UI, a unified **Umbrel + CasaOS App Store**, live multi-host telemetry, a file manager, terminal, Home Assistant controls, and optional hardware-accelerated WebRTC VM streaming.
+![The space demo desktop with an aurora wallpaper, storage and GPU widgets, app folders and a dock](docs/desktop.jpg)
 
-![space login screen with WebGL Saturn wallpaper and Liquid Glass card](docs/login.jpg)
+| Live Monitor in the demo | Sign-in on a configured server |
+| --- | --- |
+| ![Live Monitor with simulated CPU, memory, network and GPU metrics](docs/monitor.jpg) | ![Password and authenticator code prompt over the Saturn wallpaper](docs/login.jpg) |
 
----
+## Try it locally
 
-## Highlights
+With Git, Docker and a recent Docker Compose v2 installed, run this on the machine where you'll open the browser.
 
-- **Liquid Glass Desktop & Mobile OS** — Real WebGL refraction shaders (with Frosted & Low-Power modes), draggable/snappable floating windows on desktop, an iOS-style touch springboard with snap-scrolling widget carousel & full-screen glass app sheets on mobile, spring-animated Dock, Launchpad, drag-to-folder, and `Cmd/Ctrl + K` Spotlight search.
-- **Zero-Config Docker Discovery + 3,600+ Smart Icons** — Automatically detects Compose stacks on your host, matches icons from `dashboard-icons` (cached locally) or site favicons, and lets you right-click any app to customize its name, icon, URL, or hide background stacks.
-- **Unified App Store** — Browse, search, preview translated `docker-compose.yml`, and 1-click install apps from both the **Umbrel** and **CasaOS** catalogs — or deploy any custom Docker Hub / OCI image.
-- **Built-in OS Apps**:
-  - **Files** — Multi-root file browser with drag-and-drop uploads, thumbnails, PDF preview, and code/YAML editing.
-  - **Live Monitor & Machines** — Real-time CPU, RAM, network, storage, temperatures, NVIDIA GPU stats, top containers, and multi-host monitoring via lightweight `agent/space-agent.py` + Home Assistant power toggles.
-  - **Terminal** — Multi-tab xterm.js shell (container shell in Standard Mode, full host shell in Full OS Mode).
-  - **Virtual Machines** *(Full OS Mode)* — Create and manage QEMU/KVM libvirt VMs with a built-in Go WebRTC hardware-accelerated video streamer (`space-stream`) and noVNC fallback.
-  - **Desktop Widgets** — Storage, Memory, CPU, Network, GPU, Clock, Weather, Recents, Folders, Machines, Home Assistant entities, Apps health, and Notifications.
-- **Security First** — Mandatory first-run setup token (`docker logs space`), Argon2id password hashing + **TOTP 2FA**, HttpOnly session cookies, CSRF origin guards, and optional Traefik forward-auth for private apps.
-
----
-
-## Quickstart
-
-### Option 1: Standard / Safe Mode *(Recommended to start)*
-
-Runs without `privileged: true` or `pid: host`. Works out of the box on your LAN at `http://<server-ip>:3000`:
-
-```bash
-git clone https://github.com/ironlukas1/space.git
-cd space
-cp .env.example .env
-docker compose up -d
+```sh
+git clone https://github.com/ironlukas1/space.git && cd space && docker compose -f docker-compose.demo.yml up -d
 ```
 
-Get your one-time setup link from the container logs:
+Open [http://127.0.0.1:18080](http://127.0.0.1:18080). The first run builds the UI locally. You're signed in as **Explorer** automatically. There's no password, setup token or configuration file to provide.
 
-```bash
-docker logs space | grep "not set up yet"
-```
+Open **Live Monitor** and switch between the three sample hosts. Then open **Terminal** and try `docker ps` or `neofetch`. The terminal, servers, app installs, VM controls and Home Assistant switches are simulated. Files are read-only samples. Icons and weather can make requests to jsDelivr and Open-Meteo.
 
-Open that URL in your browser (replace `localhost:3000` with your server's IP if remote) to create your account and pair your TOTP authenticator app.
+The [demo](docker-compose.demo.yml) runs as a non-root user with a read-only container filesystem, no host bind mounts, no Docker socket and no privileged access. It only listens on loopback. **Keep it private** because everyone who can reach it is signed in.
 
-### Option 2: Full OS Mode *(Host Terminal, GPU Telemetry & KVM VMs)*
+- Already in the repo? Run `docker compose -f docker-compose.demo.yml up -d`. Set `SPACE_DEMO_PORT` to change the host port.
+- Stop with `docker compose -f docker-compose.demo.yml down`. The named volume keeps the SQLite database and icon cache. Simulated actions reset on restart and your desktop preferences stay in your browser.
+- To discard the demo volume too, add `--volumes` to the stop command.
 
-Layer [docker-compose.full.yml](docker-compose.full.yml) when you want host `nsenter` terminal access, host GPU stats, and libvirt/QEMU VM streaming:
+## What connects to a real server?
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.full.yml up -d
-```
+| Feature | What it needs |
+| --- | --- |
+| Desktop | Floating windows, folders, widgets, mobile layouts and Ctrl/Cmd + K search. Choose WebGL glass, frosted or low-power rendering. |
+| Docker apps | Discovery, logs and start/stop controls use the Docker socket. The App Store previews Compose files from Umbrel and CasaOS and supports custom images. Review images, ports and mounts before installing. |
+| Files and Terminal | Files can browse, upload and edit under configured roots. Standard mode opens a shell in the container. Host shells require the privileged Linux overlay. |
+| Monitoring | Local metrics depend on what the container can see. Add the [Python agent](agent/space-agent.py) on other Linux hosts for remote metrics. Hardware sensors and GPU stats depend on host support. |
+| Home Assistant | Configure a reachable URL and an access token in Settings, then pick the entities to show. |
+| Virtual machines | The Linux overlay uses host `nsenter`, libvirt, QEMU/KVM and `virsh`. WebRTC streaming and hardware acceleration depend on host support. A VNC viewer is also available. |
 
-> **Security note:** Full OS Mode uses `privileged: true` and `pid: host` specifically so the Terminal app can open a host shell (`nsenter`) and the VM app can talk to host `libvirtd`. If you only want the dashboard, App Store, Files, and Docker monitoring, stick to Standard Mode (`docker-compose.yml` only) — and optionally place a `docker-socket-proxy` in front of `/var/run/docker.sock`.
+## Connect your own host
 
-### Option 3: Public Demo Mode *(Zero Host / Docker Access)*
+**Treat space as an administrator console.** The [standard Compose file](docker-compose.yml) mounts the Docker socket, which can grant root-equivalent control of the host. It publishes port 3000 on all interfaces by default. Review the file first, restrict access to a trusted network or VPN, and use HTTPS. For a reverse proxy on the same host, bind the port to `127.0.0.1:3000:3000` and set `SPACE_ORIGIN` to the exact external HTTPS origin.
 
-Try `space` in a fully interactive, read-only sandbox (simulated multi-node metrics, mock terminal with `neofetch` / `docker ps`, sample files, demo App Store & Home Assistant toggles — no Docker socket, no mounts, no login required):
+1. Copy [.env.example](.env.example) to `.env` and review the settings. Keep the demo and real deployment separate. Never enable `SPACE_DEMO` on a real installation.
+2. Run `docker compose up -d` for standard mode. Find the one-time setup link in `docker compose logs space`. Keep the link private. If necessary, replace the origin with your server's URL and keep the query string.
+3. Choose a password and pair a TOTP authenticator. Protect and back up `./data`, which contains the database, sessions and integration credentials.
 
-```bash
-docker compose -f docker-compose.demo.yml up -d
-# Open http://localhost:3000
-```
+### Optional integrations
 
----
-
-## Configuration
-
-Copy `.env.example` to `.env` to customize optional integrations:
-
-| Variable | Description | Default |
-| --- | --- | --- |
-| `PORT` | HTTP port exposed by `space` | `3000` |
-| `SPACE_HOST_NAME` | Display name for the local server | Container/host hostname |
-| `SPACE_ORIGIN` | Public origin when behind a reverse proxy (e.g. `https://space.example.com`) | Same-host auto |
-| `SPACE_PRIVATE_DOMAIN` | Wildcard domain for Traefik-guarded private Store apps (`sp-<id>.<domain>`) | *(unset = LAN port mode)* |
-| `SPACE_DOCKER_NETWORK` | External Docker network to attach Store apps to (e.g. `homelab`) | *(unset = publish ports)* |
-| `SPACE_ROOTS` | Comma-separated `id:Label:/path:icon` roots for the Files app | `home:Home:/data/home:home` |
-| `SPACE_PROMETHEUS` | Prometheus base URL for historical charts | *(disabled)* |
-| `SPACE_AGENTS` | Remote `space-agent.py` nodes (`node2=http://ip:9101,...`) | *(none)* |
-| `SPACE_AGENT_TOKEN` | Shared Bearer token for remote agents | *(none)* |
-| `SPACE_MACHINES` | Path to a JSON file (or inline JSON array) defining machines in the Machines app | Auto from local + agents |
-
-### Multi-Node Monitoring
-
-Copy [agent/space-agent.py](agent/space-agent.py) onto any secondary Linux machine to stream CPU, RAM, GPU, temperature, and disk stats into **Live Monitor** and **Machines**, then add it to `SPACE_AGENTS` and `SPACE_AGENT_TOKEN`.
-
----
+- **Storage** — Create `./data/home` for the default Files root or configure `SPACE_ROOTS`. For Compose editing and Store bind mounts, mount the stacks directory at the same absolute path on the host and in the container, then set `SPACE_HOMELAB` to that path.
+- **Other servers** — Set `SPACE_AGENT_TOKEN` on both ends. The agent allows loopback by default. Set `SPACE_AGENT_ALLOW` to the source IPs that should reach it, and configure `SPACE_AGENTS` on space. Keep the agent on a private network. Set `SPACE_LOCAL_LLAMA_SWAP` only if you run a local inference endpoint.
+- **VMs and host terminal** — Review [docker-compose.full.yml](docker-compose.full.yml) before combining it with the standard file. It enables privileged mode and shares the host PID namespace. Set `SPACE_HOST_VMS_DIR` and `SPACE_VM_DIR` to the same absolute directory so libvirt and space see the same disks. Skip this overlay unless you need host access.
 
 ## Development
 
-Requires [Bun](https://bun.sh) 1.3+:
+Use Bun 1.3 and run `bun install --frozen-lockfile`. Start `bun run dev:server` and `bun run dev:web` in separate terminals. The API listens on port 3000 and Vite on 5173. Run `bun run build` for the production web bundle. The [Dockerfile](deploy/Dockerfile) builds the Go streamer only for the full image.
 
-```bash
-bun install
-bun run dev:server   # Hono + Bun API on :3000
-bun run dev:web      # Vite + React 19 dev server on :5173
-```
-
----
-
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE)

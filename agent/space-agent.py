@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("SPACE_AGENT_PORT", "9101"))
 TOKEN = os.environ.get("SPACE_AGENT_TOKEN") or open(os.path.expanduser("~/.config/space-agent/token")).read().strip()
-ALLOW = [a for a in os.environ.get("SPACE_AGENT_ALLOW", "192.168.100.15,127.0.0.1").split(",") if a]
+ALLOW = [a for a in os.environ.get("SPACE_AGENT_ALLOW", "127.0.0.1").split(",") if a]
 LLAMA_SWAP = os.environ.get("SPACE_AGENT_LLAMA_SWAP", "http://127.0.0.1:8000")
 
 

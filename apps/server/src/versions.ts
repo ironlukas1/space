@@ -26,7 +26,7 @@ versions.get("/", async (c) => {
 versions.post("/rollback", async (c) => {
   const { version } = await c.req.json<{ version: string }>();
   if (!/^v\d+$/.test(version ?? "")) return c.json({ error: "bad version" }, 400);
-  if (config.hostExec !== "nsenter") return c.json({ error: "rollback only works on max" }, 400);
+  if (config.hostExec !== "nsenter") return c.json({ error: "rollback requires host access via nsenter" }, 400);
   const script = `set -e; docker image inspect space:${version} >/dev/null; docker tag space:${version} space:latest; cd ${PROJECT_DIR}; docker compose up -d --no-build`;
   const proc = Bun.spawn(hostCommand(["systemd-run", "--collect", `--unit=space-rollback-${Date.now()}`, "sh", "-c", script]), {
     stdout: "pipe",

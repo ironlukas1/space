@@ -2,7 +2,7 @@ import { kvGet, kvSet } from "./db";
 
 type HaConfig = { url: string; token: string; entities: string[] };
 
-const DEFAULT_URL = "http://192.168.100.15:8123";
+const DEFAULT_URL = "http://homeassistant:8123";
 
 export function haConfig(): HaConfig {
   return { url: DEFAULT_URL, token: "", entities: [], ...(kvGet<Partial<HaConfig>>("ha") ?? {}) };

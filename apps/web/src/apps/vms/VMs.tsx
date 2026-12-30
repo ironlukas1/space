@@ -228,7 +228,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
         <RetroComputer logo="/icons/qemu.svg" color="#8b9cff" size={44} />
         <div>
           <div className="text-[17px] font-semibold">{pick ? pick.os.name : "Machines"}</div>
-          <div className="text-[12.5px] text-ink-dim">{pick ? (pick.variant.version ?? pick.os.tagline) : "Run operating systems on max"}</div>
+          <div className="text-[12.5px] text-ink-dim">{pick ? (pick.variant.version ?? pick.os.tagline) : "Run operating systems on your server"}</div>
         </div>
         {pick && (
           <Button variant="ghost" className="ml-4 rounded-full" onClick={() => setPick(null)}>
@@ -495,7 +495,7 @@ function Configure({ os, variant, host, onDone }: { os: CatalogOs; variant: Cata
           ["ubuntu", "fedora", "mint", "arch", "cachyos", "omarchy", "nixos", "kali", "opensuse", "custom"].includes(os.id) &&
           variant.defaults.memoryGB >= 6 && (
             <p className="mb-5 flex items-center gap-2 rounded-xl bg-accent/10 px-3.5 py-2.5 text-[12px] text-ink/90">
-              <Sparkles size={14} className="shrink-0 text-accent" /> 3D acceleration on max's Intel GPU is switched on, so the desktop stays smooth.
+              <Sparkles size={14} className="shrink-0 text-accent" /> 3D acceleration is enabled on the host GPU.
             </p>
           )}
         <div className="flex justify-end">
